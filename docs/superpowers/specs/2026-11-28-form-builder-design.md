@@ -236,16 +236,19 @@ ARCHIVED --restore--> PUBLISHED   (the working copy is kept as it is)
 4. **Uploads.**
    - Each file is sent in its own request (the 6 MB request limit) into a staged-upload table, `form_upload_stage`: assignment, storage key, size and sha256.
    - The upload function enforces the per-field and per-link limits in SQL (3 files per field, 15 MB per link).
+   - The upload function takes the locks of §5.6 (candidate FOR SHARE, then the application, then the assignment) and refuses if the candidate is removed or the link is no longer open. A removal therefore never misses a staged file that is being written.
    - On submit, staged files become candidate documents.
    - The maintenance housekeeping deletes staged files left unsubmitted after 24 hours.
    - HR never sees unsubmitted uploads.
-5. **Submit.** The order of steps is fixed:
-   1. lock the assignment;
+5. **Submit.** The order of steps is fixed and follows the lock order of §5.6:
+   1. find the assignment by its token hash, without locking it, to learn its application and candidate;
    2. lock the `organization_candidates` row FOR SHARE;
-   3. refuse if the candidate is removed, the application is closed, or the link is not PENDING or has expired;
-   4. validate the answers against the version;
-   5. write the submission, answers and documents, and store `notice_version`;
-   6. mark the link SUBMITTED, which makes it single-use, and erase the token hash.
+   3. lock the application row FOR SHARE;
+   4. lock the assignment FOR UPDATE, and check again that it is the same assignment, for the same application;
+   5. refuse if the candidate is removed, the application is closed, or the link is not PENDING or has expired;
+   6. validate the answers against the version;
+   7. write the submission, answers and documents, and store `notice_version`;
+   8. mark the link SUBMITTED, which makes it single-use, and erase the token hash.
    A submission can't be edited. If HR needs more, they send another form.
 6. **Closing and cancelling.**
    - When an application becomes REJECTED, WITHDRAWN or OFFER_DECLINED, its open links are cancelled in the same transaction.
@@ -257,10 +260,10 @@ ARCHIVED --restore--> PUBLISHED   (the working copy is kept as it is)
      - cancels open links and erases their token hashes;
      - deletes staged uploads.
    - Form files are candidate documents, so the existing `deleted_at` path removes them.
-   - Removal already locks the candidate FOR UPDATE, and submit takes FOR SHARE first, so a submit can't slip past a removal.
+   - Removal already locks the candidate FOR UPDATE before anything else. Every recruitment form write takes that row FOR SHARE first (§5.6), so none can slip past a removal, and none can deadlock with it.
    - Tests:
      - removal by HR and by the retention job, including a "detached" profile;
-     - a removal that races a submit.
+     - a removal that races a submit, an upload, an evaluation submit and a draft save (§11).
 8. **Privacy notice.**
    - The notice gets a new version, adding screening and evaluation forms, their answers and files, who sees them (HR only) and the same retention and removal promise.
    - The form page shows the notice. Each submission stores the notice version.
@@ -272,6 +275,7 @@ ARCHIVED --restore--> PUBLISHED   (the working copy is kept as it is)
 - **Per participant.** Each participant's evaluation is created when they first open their feedback. That includes participants added later.
 - **One submit** (D8). `app_submit_feedback` sets `interview_feedback.submitted_at` and writes the evaluation answers in the same transaction, so feedback and evaluation are never in different states.
   - Visibility comes only from `app_feedback_visible`.
+  - The submit and every draft save take the locks of §5.6: the candidate FOR SHARE, then the interview FOR SHARE, then the participant's feedback row FOR UPDATE. They refuse if the candidate is removed. A removal therefore never leaves evaluation text, or a draft, written after it ran.
   - The existing rules still apply: the interview must have started, a submitted evaluation is locked, nothing is deleted, and the person must be a participant.
 - **Feedback writes move into functions.** Existing feedback is written by direct DML. This change moves feedback writes into definer functions, keeps the current rules, and tests them.
 - **Who.** A participant, who must be a Super Admin or HR Manager, holding `interview:read` (existing key).
@@ -290,7 +294,7 @@ ARCHIVED --restore--> PUBLISHED   (the working copy is kept as it is)
 | Employees | nothing | no policy |
 
 ### 5.5 What survives a candidate's removal (D13, reconciled 28 Nov)
-This section is the single rule. The anti-goal in §1, step 7 of §5.2 and the tests in §11 all follow it.
+This section is the single rule. The anti-goal in §1, step 7 of §5.2 and the tests in §11 all follow it. §5.6 makes it hold when a removal and a write happen at the same moment.
 
 | Recruitment answer | After removal or retention deletion |
 |---|---|
@@ -305,7 +309,25 @@ This section is the single rule. The anti-goal in §1, step 7 of §5.2 and the t
 - Kept values stay on the anonymised application with their field key and version. The field label shows the question, not who answered it. No name, contact detail or free text of the candidate's remains with them.
 - The rule is the same for candidate screening answers and interviewer evaluation answers, and for removal by HR and by the retention job.
 - A hired candidate is not removed. Their answers stay with the application, under the same rules as the rest of the application.
+- **Nobody sees kept values on a screen.** The §5.1 policies show answers only while the candidate is not removed. Kept values serve only counts and reports, such as how many candidates answered yes or an average rating, never one person's record.
 - **To confirm with the owner before step 4:** the D13 default was approved on 28 Nov. It keeps yes/no and rating answers to the candidate's *own* screening questions, for example "Do you have a work permit?", on the anonymised application. If the owner wants nothing from screening forms to survive, only interviewer ratings and yes/no answers are kept, and the privacy notice wording changes to match.
+
+### 5.6 Lock order for recruitment form writes (28 Nov)
+Every function that writes recruitment form data locks rows in the same order as the removal core. Removal locks the `organization_candidates` row FOR UPDATE first, then changes documents, applications, interviews and feedback in that order.
+
+| Path | Locks, in this order |
+|---|---|
+| Removal (`app_remove_candidate_core`, by HR or the retention job) | `organization_candidates` FOR UPDATE, then the rows it changes (live definition, unchanged), then the new block: assignments, submissions and answers, staged uploads |
+| Candidate upload (§5.2 step 4) | `organization_candidates` FOR SHARE → application FOR SHARE → assignment FOR UPDATE |
+| Candidate submit (§5.2 step 5) | `organization_candidates` FOR SHARE → application FOR SHARE → assignment FOR UPDATE |
+| Closing an application, which cancels its links (§5.2 step 6) | application FOR UPDATE → its assignments |
+| HR cancels a link | application FOR SHARE → assignment FOR UPDATE |
+| Evaluation submit and draft save (§5.3) | `organization_candidates` FOR SHARE → interview FOR SHARE → the participant's `interview_feedback` row FOR UPDATE |
+
+- No path takes a lock that comes earlier in this order once it holds a later one. The only lookup before the first lock is the unlocked read in step 5.1 of §5.2, and every value from it is checked again after the locks are held.
+- Each writer checks, after taking its locks, that the candidate is not removed, so a writer that waited for a removal is refused.
+- The removal core's new block keeps the live order. It runs after the existing statements, so the verbatim-copy diff test of §5.2 step 7 still holds.
+- Waiting stays short: removal holds its locks only for its own transaction, and the writers do no file I/O while holding them. Files are already written to disk before the upload function is called. When the function refuses, for example because a removal won, the route deletes the file it just wrote. Anything still left behind has no row, and the §8 clean-up removes it.
 
 ## 6. Internal family (outlet audits, supervision checks, vouchers)
 
@@ -470,6 +492,7 @@ Cancel: the requester or filler while DRAFT / PENDING / CHANGES_REQUESTED; HR (f
 - **Malware scanning:** none, the same as today. This is listed for the launch checks.
 - **Clean-up:** a new housekeeping step, run by `hr_maintenance` and added to that account's function grants, removes:
   - staged and unattached uploads older than 24 hours;
+  - form files on disk older than 24 hours that no row refers to, for example after an upload refused because of a removal (§5.6). Nothing in CafeOS does this today;
   - token hashes of ended links.
 
 ## 9. Security checklist
@@ -513,7 +536,12 @@ Each step:
   - concurrent double approval;
   - concurrent numbering;
   - the token context: one assignment only, expiry, reuse, revocation, the rate limit and the staged-upload limits;
-  - removal keeps exactly the values §5.5 keeps (ratings and yes/no) and clears every other answer, draft, link and file, checked for every field type, including when it races a submit;
+  - removal keeps exactly the values §5.5 keeps (ratings and yes/no) and clears every other answer, draft, link and file, checked for every field type;
+  - lock order (§5.6), with two database connections and the removal held open at its first lock:
+    - removal against a candidate submit, an upload, an evaluation submit and a draft save, each started in both orders: the writer either finishes before the removal, and its values are then cleared per §5.5, or is refused as removed;
+    - no deadlock error (40P01) in any of these runs;
+    - closing an application against a candidate submit: the submit either finishes first or is refused as closed;
+  - kept values are not readable through any screening or evaluation policy once the candidate is removed;
   - field config and size limits are enforced by the database (§4.2 gate);
   - the removal core still behaves as before (diff test);
   - an evaluation stays hidden until the colleague submits;
