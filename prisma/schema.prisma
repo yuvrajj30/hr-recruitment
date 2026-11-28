@@ -124,6 +124,10 @@ enum FormPurpose {
   HR_SCREENING
   ADDITIONAL_INFORMATION
   INTERVIEW_EVALUATION
+  OUTLET_AUDIT
+  SUPERVISION_CHECK
+  VOUCHER
+  GENERAL
 }
 
 enum FieldType {
@@ -141,6 +145,8 @@ enum FieldType {
   RESUME_UPLOAD
   URL
   RATING
+  AMOUNT
+  SECTION
 }
 
 enum AssignmentStatus {
@@ -398,6 +404,7 @@ model User {
   taskSubmissions           TaskSubmission[]
   taskResourcesAdded        TaskResource[]                @relation("TaskResourceAddedBy")
   taskResourcesRemoved      TaskResource[]                @relation("TaskResourceRemovedBy")
+  publishedFormVersions     FormTemplateVersion[]         @relation("FormVersionPublishedBy")
 
   @@map("users")
 }
@@ -1026,30 +1033,60 @@ model AuditLogTimeCorrection {
 // ----------------------------------------------------------------------------
 
 model FormTemplate {
-  id             String            @id @default(uuid(7)) @db.Uuid
-  organizationId String            @map("organization_id") @db.Uuid
-  title          String
-  description    String?
-  purpose        FormPurpose
+  id                    String            @id @default(uuid(7)) @db.Uuid
+  organizationId        String            @map("organization_id") @db.Uuid
+  title                 String
+  description           String?
+  purpose               FormPurpose
   // Stage this form is normally used at (e.g. screening form -> SHORTLISTED)
-  suggestedStage ApplicationStage? @map("suggested_stage")
-  status         FormStatus        @default(DRAFT)
-  version        Int               @default(1)
-  createdById    String            @map("created_by_id") @db.Uuid
-  publishedAt    DateTime?         @map("published_at") @db.Timestamptz(6)
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  suggestedStage        ApplicationStage? @map("suggested_stage")
+  status                FormStatus        @default(DRAFT)
+  version               Int               @default(1)
+  createdById           String            @map("created_by_id") @db.Uuid
+  publishedAt           DateTime?         @map("published_at") @db.Timestamptz(6)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  // Form Builder (20261128000100_form_builder_definitions): INTERNAL or RECRUITMENT, fixed for life; internal settings;
+  // whether the working copy (form_fields) differs from the current version; the version new work uses.
+  family                String
+  starter               String?
+  subject               String?
+  review                String?
+  hasUnpublishedChanges Boolean           @default(false) @map("has_unpublished_changes")
+  currentVersionId      String?           @map("current_version_id") @db.Uuid
 
-  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  createdBy    User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  fields       FormField[]
-  assignments  FormAssignment[]
-  submissions  FormSubmission[]
-  jobs         JobOpening[]     @relation("JobApplicationForm")
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy      User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  fields         FormField[]
+  assignments    FormAssignment[]
+  submissions    FormSubmission[]
+  jobs           JobOpening[]          @relation("JobApplicationForm")
+  versions       FormTemplateVersion[] @relation("TemplateVersions")
+  currentVersion FormTemplateVersion?  @relation("CurrentVersion", fields: [organizationId, id, currentVersionId], references: [organizationId, templateId, id], onDelete: NoAction, onUpdate: NoAction, map: "form_templates_current_version_fkey")
 
   @@unique([organizationId, id])
   @@index([organizationId, purpose, status])
   @@map("form_templates")
+}
+
+// A published form version: the fields frozen as JSON. Never changed or deleted on its own (trigger
+// form_template_versions_frozen); the app reads it only.
+model FormTemplateVersion {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  templateId     String   @map("template_id") @db.Uuid
+  number         Int
+  fields         Json
+  publishedById  String?  @map("published_by_id") @db.Uuid
+  publishedAt    DateTime @default(now()) @map("published_at") @db.Timestamptz(6)
+
+  template    FormTemplate   @relation("TemplateVersions", fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "form_template_versions_template_fkey")
+  publishedBy User?          @relation("FormVersionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  currentOf   FormTemplate[] @relation("CurrentVersion")
+
+  @@unique([organizationId, templateId, number])
+  @@unique([organizationId, templateId, id])
+  @@map("form_template_versions")
 }
 
 model FormField {

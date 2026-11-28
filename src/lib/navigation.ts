@@ -45,7 +45,7 @@ export const NAV_ITEMS: readonly NavItemDefinition[] = [
   { key: "tasks", label: "Tasks", href: "/tasks", section: "workspace", status: "available", requiresAny: ["self:task", "task:manage"] },
   { key: "onboarding", label: "Onboarding", href: "/onboarding", section: "workspace", status: "planned", requiresAny: ["onboarding:read"] },
   { key: "performance", label: "Performance", href: "/performance", section: "workspace", status: "planned", requiresAny: ["self:profile_read", "employee:read"] },
-  { key: "forms", label: "Form Builder", href: "/forms", section: "workspace", status: "planned", requiresAny: ["form:read"] },
+  { key: "forms", label: "Form Builder", href: "/forms", section: "workspace", status: "available", requiresAny: ["form:read"] },
   { key: "reports", label: "Reports and Analytics", href: "/reports", section: "workspace", status: "available", requiresAny: ["report:read"] },
   { key: "announcements", label: "Announcements", href: "/announcements", section: "workspace", status: "planned", requiresAny: "everyone" },
   { key: "settings", label: "Organisation Settings", href: "/settings", section: "administration", status: "planned", requiresAny: ["org:update"] },

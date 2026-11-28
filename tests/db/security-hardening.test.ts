@@ -44,6 +44,9 @@ const DEFINER_FUNCTIONS: Record<string, boolean> = {
   // tasks (20261124000100_task_functions): the only way to write tasks, their history and task notifications
   app_assign_task: true, app_edit_task: true, app_start_task: true, app_add_task_note: true, app_submit_task: true, app_review_task: true,
   app_cancel_task: true, app_add_task_resource: true, app_remove_task_resource: true, app_task_housekeeping: false,
+  // form builder (20261128000100_form_builder_definitions): the only way to change form definitions
+  app_form_create_template: true, app_form_update_template: true, app_form_save_fields: true, app_form_publish: true,
+  app_form_archive: true, app_form_restore: true, app_form_delete_template: true,
   // internal only
   app_remove_candidate_core: false, guard_application_candidate_removed: false, guard_employee_manager: false, record_employee_assignment: false, guard_employee_status: false, close_employee_assignment: false, app_candidate_profile_internal: false, app_password_matches: false, app_invitation_sender_ok: false, org_active_super_admins: false,
   guard_last_super_admin: false, guard_owner_is_super_admin: false, guard_session_changes: false, check_application_document_owner: false,

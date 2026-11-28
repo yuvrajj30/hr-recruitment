@@ -21,6 +21,11 @@ REVOKE UPDATE, DELETE ON TABLE "audit_logs"                 FROM hr_runtime;
 REVOKE UPDATE, DELETE ON TABLE "integration_sync_errors"    FROM hr_runtime;
 REVOKE UPDATE, DELETE ON TABLE "application_status_history" FROM hr_runtime;
 
+-- Form Builder (migration 20261128000100_form_builder_definitions): every form table is READ-ONLY for the app; all
+-- changes go through the app_form_* functions. Repeated here so running this script again cannot undo it.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "form_templates", "form_fields", "form_template_versions",
+  "form_assignments", "form_submissions", "form_answers" FROM hr_runtime;
+
 -- Tables created by FUTURE migrations (run by hr_app) automatically get the normal
 -- read/write rights. Any future append-only table needs its own REVOKE line like the above.
 ALTER DEFAULT PRIVILEGES FOR ROLE hr_app IN SCHEMA public
