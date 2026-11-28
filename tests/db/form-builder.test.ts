@@ -349,10 +349,29 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
     expect(await refusal(raw.query(`SELECT form_check_answers_size('[]'::jsonb)::text`))).toMatch(/form_bad_answers/);
   });
 
+  it("refuses NUMBER limits outside the app's range, such as 1e309, and keeps ordinary ones (regression)", async () => {
+    // Sent as raw JSON text: JSON.stringify would turn Infinity into null, so a JS object cannot carry 1e309.
+    const saveRaw = (id: string, json: string) => call("hr", `SELECT app_form_save_fields($1::uuid, $2::jsonb)::text`, id, json);
+    const numberField = (config: string) => `[{"key":"n","label":"N","type":"NUMBER","config":${config}}]`;
+    const id = await create();
+    for (const config of ['{"min":1e309}', '{"max":1e309}', '{"min":-1e309}', '{"max":1e16}', '{"min":-1e16}', '{"min":1000000000000001}']) {
+      expect(parseFieldDefs(JSON.parse(numberField(config))).ok, `app ${config}`).toBe(false);
+      expect(await refusal(saveRaw(id, numberField(config))), `database ${config}`).toMatch(/form_bad_config/);
+    }
+    for (const config of ['{"min":-5.5,"max":100}', '{"min":-1e15,"max":1e15}', '{"min":0}']) {
+      expect(parseFieldDefs(JSON.parse(numberField(config))).ok, `app ${config}`).toBe(true);
+      expect(await refusal(saveRaw(id, numberField(config))), `database ${config}`).toBe("allowed");
+    }
+    expect((await raw.query(`SELECT form_number_abs_max()::text AS n`)).rows[0].n).toBe(String(FORM_LIMITS.numberAbsMax));
+    const kept = (await raw.query(`SELECT config FROM form_fields WHERE template_id = $1 AND key = 'n'`, [id])).rows[0].config;
+    expect(kept).toEqual({ min: 0 });
+  });
+
   it("the size and settings checks cannot be called by the app account on their own", async () => {
     const r = await raw.query(`SELECT p.proname, has_function_privilege('hr_runtime', p.oid, 'EXECUTE') AS runtime,
       has_function_privilege('public', p.oid, 'EXECUTE') AS everyone FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public' AND p.proname IN ('form_json_max', 'form_is_day', 'form_check_answers_size', 'form_check_fields') ORDER BY p.proname`);
-    expect(r.rows).toEqual(["form_check_answers_size", "form_check_fields", "form_is_day", "form_json_max"].map((proname) => ({ proname, runtime: false, everyone: false })));
+      WHERE n.nspname = 'public' AND p.proname IN ('form_json_max', 'form_is_day', 'form_check_answers_size', 'form_check_fields',
+        'form_number_abs_max', 'form_number_in_range') ORDER BY p.proname`);
+    expect(r.rows).toEqual(["form_check_answers_size", "form_check_fields", "form_is_day", "form_json_max", "form_number_abs_max", "form_number_in_range"].map((proname) => ({ proname, runtime: false, everyone: false })));
   });
 });

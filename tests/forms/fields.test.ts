@@ -143,3 +143,32 @@ describe("messages for the submit gate's refusals", () => {
     }
   });
 });
+
+describe("NUMBER range (regression: the app refused 1e309, the database accepted it)", () => {
+  // Raw JSON as a browser or another caller could send it: JSON.parse turns 1e309 into Infinity.
+  const numberField = (config: string) => JSON.parse(`[{"key":"n","label":"N","type":"NUMBER","config":${config}}]`);
+  it("has one supported range, the same number the database uses", () => {
+    expect(FORM_LIMITS.numberAbsMax).toBe(1e15);
+  });
+  it("refuses limits outside the range, including ones JavaScript cannot hold", () => {
+    for (const config of ['{"min":1e309}', '{"max":1e309}', '{"min":-1e309}', '{"max":1e16}', '{"min":-1e16}', '{"min":1000000000000001}']) {
+      expect(parseFieldDefs(numberField(config)).ok, config).toBe(false);
+    }
+  });
+  it("keeps ordinary limits and the ends of the range", () => {
+    for (const config of ['{"min":-5.5,"max":100}', '{"min":-1e15,"max":1e15}', '{"min":0}', '{"max":1e-400}']) {
+      expect(parseFieldDefs(numberField(config)).ok, config).toBe(true);
+    }
+    const r = parseFieldDefs(numberField('{"min":-5.5,"max":100}'));
+    expect(r.ok && r.value[0]!.config).toEqual({ min: -5.5, max: 100 });
+  });
+  it("refuses answers outside the range too", () => {
+    const n = f({ key: "n", type: "NUMBER" });
+    expect(validateAnswer(n, -5.5)).toBeNull();
+    expect(validateAnswer(n, "100")).toBeNull();
+    expect(validateAnswer(n, 1e15)).toBeNull();
+    expect(validateAnswer(n, 1e16)).toMatch(/too large/);
+    expect(validateAnswer(n, "-1e16")).toMatch(/too large/);
+    expect(validateAnswer(n, "1e309")).toBe("Enter a number.");
+  });
+});

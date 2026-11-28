@@ -69,6 +69,10 @@ export const FORM_LIMITS = {
   // about 1.46 MB, and the largest legal answers (60 long answers) about 1.44 MB. The database uses the same number
   // (form_json_max(), migration 20261128000300_form_submit_gate); a test checks they agree.
   jsonMaxBytes: 1_500_000,
+  // One range for NUMBER limits and answers: -1e15 to 1e15. Every whole number in it is exact in JavaScript, and the
+  // database checks the same range (form_number_abs_max(), migration 20261128000400_form_number_range), so a value the
+  // app cannot hold, such as 1e309 (Infinity once parsed), is refused on both sides.
+  numberAbsMax: 1e15,
 } as const;
 
 // True when a JSON text is over the one size limit (counted in UTF-8 bytes, as the database counts it).
@@ -84,7 +88,8 @@ const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const optText = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const int = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const inNumberRange = (n: number) => Number.isFinite(n) && Math.abs(n) <= FORM_LIMITS.numberAbsMax;
+const num = (v: unknown): number | null => (typeof v === "number" && inNumberRange(v) ? v : null);
 
 // ---------------------------------------------------------------------------
 // Template details
@@ -138,7 +143,9 @@ function parseConfig(type: FieldType, raw: unknown, options: FieldOption[] | nul
     case "NUMBER": {
       const min = c.min === undefined ? null : num(c.min);
       const max = c.max === undefined ? null : num(c.max);
-      if ((c.min !== undefined && min === null) || (c.max !== undefined && max === null)) return { config, error: "Minimum and maximum must be numbers." };
+      if ((c.min !== undefined && min === null) || (c.max !== undefined && max === null)) {
+        return { config, error: "Minimum and maximum must be numbers between -1,000,000,000,000,000 and 1,000,000,000,000,000." };
+      }
       if (min !== null && max !== null && min > max) return { config, error: "The minimum cannot be above the maximum." };
       if (min !== null) config.min = min;
       if (max !== null) config.max = max;
@@ -314,6 +321,7 @@ export function validateAnswer(field: FieldDef, value: unknown): string | null {
     case "NUMBER": {
       const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
       if (!Number.isFinite(n)) return "Enter a number.";
+      if (!inNumberRange(n)) return "That number is too large.";
       if (c.integer && !Number.isInteger(n)) return "Enter a whole number.";
       if (c.min !== undefined && n < c.min) return `Enter ${c.min} or more.`;
       if (c.max !== undefined && n > c.max) return `Enter ${c.max} or less.`;
