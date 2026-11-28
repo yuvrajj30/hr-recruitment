@@ -36,7 +36,7 @@ HR builds forms in CafeOS without code, and one builder serves two separate worl
 
 **Anti-goals: if any of these happens, the milestone has failed even if it "works"**
 - An employee reads a candidate's answers, or a recruitment screen shows an internal record (or the other way round).
-- A candidate's answers or files survive their removal or retention deletion, including answers submitted at the same moment as the removal.
+- Any candidate answer or file survives their removal or retention deletion other than the ratings and yes/no values D13 keeps (§5.5), including answers submitted at the same moment as the removal.
 - Anyone approves or marks as paid a voucher they raised, requested or already approved.
 - A published form changes under submissions made with it.
 - Answer text appears in audit logs, notifications, history notes or server logs.
@@ -155,6 +155,23 @@ HR builds forms in CafeOS without code, and one builder serves two separate worl
 
 **Limits per form:** at most 60 fields and at most 5 file fields.
 
+**Required before any form can be submitted (owner, 28 Nov; gate for step 2).** Step 1 left two gaps, deferred from its review. Step 2 must close both, in a new migration with DB tests, before any submit function exists:
+1. **Field config is checked in the database.** `form_check_fields` today checks keys, labels, types and options, but not `config`. The database must refuse a field whose config is wrong for its type, using the same rules and `FORM_LIMITS` as `src/lib/forms/fields.ts`:
+   - only the config keys of the table above are allowed for each type, and NUMBER `min`/`max` must be finite;
+   - `maxLength` is an integer from 1 up to the type's limit (200 / 4000);
+   - `min` and `max` are numbers with `min` ≤ `max`, and `integer` is a boolean;
+   - `minDate` and `maxDate` are `YYYY-MM-DD` dates with `minDate` ≤ `maxDate`;
+   - `minChoices` and `maxChoices` are integers with 0 ≤ `minChoices` ≤ `maxChoices` ≤ the number of options;
+   - `scale` is an integer from 3 to 10 (5 when absent);
+   - `maxFiles` is an integer from 1 to 3, and `kinds` is a non-empty subset of photo and pdf;
+   - `role` appears only on a voucher form and only with an allowed value.
+   The submit functions then rely on config values being valid.
+2. **Size limits agree end to end.** Today the app refuses a fields request over 200,000 characters (`src/app/(app)/forms/actions.ts`), while a form that is legal under the limits above can be larger, and the database has no total cap. The step must:
+   - derive one maximum size from the per-form limits (60 fields, label 200, description 500, 30 options of 100 characters each, config), so every legal form fits;
+   - use that same maximum in the app and in the database (`form_check_fields`);
+   - add a matching maximum for a submission's answers, checked by the submit functions, alongside the per-field limits and the file limits of §8.
+   Tests: a form at every limit saves and publishes, and one step over any limit is refused by the database even when the app check is bypassed.
+
 ### 4.3 Template lifecycle
 ```
 DRAFT --publish--> PUBLISHED v1
@@ -235,7 +252,7 @@ ARCHIVED --restore--> PUBLISHED   (the working copy is kept as it is)
    - HR can cancel any open link.
 7. **Removal and retention.**
    - A new migration runs `CREATE OR REPLACE app_remove_candidate_core` as a **verbatim copy of the live definition** (taken with `pg_get_functiondef` and diffed), plus one new block, which:
-     - clears answer values per D13;
+     - clears answer values per D13, as set out in §5.5;
      - clears interviewer drafts;
      - cancels open links and erases their token hashes;
      - deletes staged uploads.
@@ -271,6 +288,24 @@ ARCHIVED --restore--> PUBLISHED   (the working copy is kept as it is)
 | View answers | Super Admin, HR Manager | `form:read`; candidate not removed; evaluations follow the feedback rule |
 | Download files | Super Admin, HR Manager | `document:read` through the existing `/api/documents` |
 | Employees | nothing | no policy |
+
+### 5.5 What survives a candidate's removal (D13, reconciled 28 Nov)
+This section is the single rule. The anti-goal in §1, step 7 of §5.2 and the tests in §11 all follow it.
+
+| Recruitment answer | After removal or retention deletion |
+|---|---|
+| RATING value | **kept** |
+| YES_NO value | **kept** |
+| All other types: short and long text, email, phone, URL, number, date, dropdown, radio, checkboxes, amount | value cleared to NULL |
+| FILE_UPLOAD and RESUME_UPLOAD | document link cleared to NULL; the file is removed through the existing `deleted_at` path |
+| Interviewer drafts (`draft_answers`) | cleared |
+| Open links | cancelled, token hashes erased |
+| Staged uploads | deleted |
+
+- Kept values stay on the anonymised application with their field key and version. The field label shows the question, not who answered it. No name, contact detail or free text of the candidate's remains with them.
+- The rule is the same for candidate screening answers and interviewer evaluation answers, and for removal by HR and by the retention job.
+- A hired candidate is not removed. Their answers stay with the application, under the same rules as the rest of the application.
+- **To confirm with the owner before step 4:** the D13 default was approved on 28 Nov. It keeps yes/no and rating answers to the candidate's *own* screening questions, for example "Do you have a work permit?", on the anonymised application. If the owner wants nothing from screening forms to survive, only interviewer ratings and yes/no answers are kept, and the privacy notice wording changes to match.
 
 ## 6. Internal family (outlet audits, supervision checks, vouchers)
 
@@ -451,9 +486,9 @@ Cancel: the requester or filler while DRAFT / PENDING / CHANGES_REQUESTED; HR (f
 
 ## 10. Delivery order (D14)
 1. **Shared builder.** Templates, versions, fields, the builder and preview, the integrity fixes, and the grants clean-up. Internal purposes only.
-2. **Internal forms.** Audits and supervision checks: assign, fill in, files, review, inbox, numbering, the filler-leaves handling.
+2. **Internal forms.** First the gate in §4.2 (database checks of field config, one size limit end to end); then audits and supervision checks: assign, fill in, files, review, inbox, numbering, the filler-leaves handling.
 3. **Vouchers.** Approval, payment, no self-dealing, notifications.
-4. **Recruitment screening.** The candidate-link context, staged uploads, the removal-core extension, the new privacy notice version.
+4. **Recruitment screening.** Starts only after the owner confirms §5.5. Then: the candidate-link context, staged uploads, the removal-core extension, the new privacy notice version.
 5. **Interview evaluation forms.** Feedback writes move into functions, with one submit for feedback and evaluation.
 
 Each step:
@@ -478,7 +513,8 @@ Each step:
   - concurrent double approval;
   - concurrent numbering;
   - the token context: one assignment only, expiry, reuse, revocation, the rate limit and the staged-upload limits;
-  - removal clears answers, drafts, links and files, including when it races a submit;
+  - removal keeps exactly the values §5.5 keeps (ratings and yes/no) and clears every other answer, draft, link and file, checked for every field type, including when it races a submit;
+  - field config and size limits are enforced by the database (§4.2 gate);
   - the removal core still behaves as before (diff test);
   - an evaluation stays hidden until the colleague submits;
   - a filler leaves, and their work is reassigned;
@@ -525,7 +561,7 @@ Listed most important first. The proposed default is in brackets.
   - Should employee erasure remove them? [No; vouchers are financial records]
   - Are only photos and PDF allowed? [Yes]
 - **D12. What a voucher is in your cafés.** For example a petty-cash expense claim, a supplier purchase or a staff meal. Which fields are mandatory? [An expense claim: date spent, amount, category, description; receipt required]
-- **D13. What survives a candidate's removal.** Which answers are kept? [Only ratings and yes/no answers, as with feedback ratings; all text, contact details, dates, numbers, choices and files are cleared] Do a hired candidate's form answers stay with the application? [Yes, under the same rules as the rest of the application]
+- **D13. What survives a candidate's removal.** (Reconciled in §5.5.) Which answers are kept? [Only ratings and yes/no answers, as with feedback ratings; all text, contact details, dates, numbers, choices and files are cleared] Do a hired candidate's form answers stay with the application? [Yes, under the same rules as the rest of the application]
 - **D14. Order and recurring audits.** Is the §10 order right? Are recurring audits needed now? [As listed; no recurring audits for now]
 - **D15. Careers page.** Should it show extra questions from an `INITIAL_APPLICATION` form? [Not in this milestone]
 
