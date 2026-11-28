@@ -17,6 +17,10 @@ export const FORM_DB_MESSAGES: Record<string, string> = {
   form_field_not_allowed: "Résumé uploads belong to recruitment forms. Use a photo or PDF field instead.",
   form_title_invalid: "Enter a title of up to 120 characters.",
   form_bad_option: "A choice field needs between 1 and 30 choices, each with a label.",
+  form_bad_config: "One of the fields has settings that do not fit its type. Check the fields and try again.",
+  form_too_large: "This form is too large to save. Shorten some labels, help texts or choices.",
+  form_answers_too_large: "These answers are too long to save. Shorten some of them.",
+  form_bad_answers: "The answers could not be read. Reload the page and try again.",
   form_bad_settings: "These form settings do not fit together. Only voucher forms are approved, and vouchers are always started by staff.",
 };
 

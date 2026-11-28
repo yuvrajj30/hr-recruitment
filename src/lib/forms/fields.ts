@@ -64,7 +64,17 @@ export const FORM_LIMITS = {
   titleMax: 120, descriptionMax: 1000, labelMax: 200, fieldDescriptionMax: 500, optionLabelMax: 100, optionsMax: 30, fieldsMax: 60,
   fileFieldsMax: 5, shortTextMax: 200, longTextMax: 4000, filesPerField: 3, ratingMin: 3, ratingMax: 10, ratingDefault: 5,
   amountMax: "1000000.00",
+  // One size limit, in UTF-8 bytes of the JSON, for a form's fields and for a submission's answers. It is derived from the
+  // limits above: the largest legal form (60 choice fields at every text limit, in characters JSON writes as 6 bytes) is
+  // about 1.46 MB, and the largest legal answers (60 long answers) about 1.44 MB. The database uses the same number
+  // (form_json_max(), migration 20261128000300_form_submit_gate); a test checks they agree.
+  jsonMaxBytes: 1_500_000,
 } as const;
+
+// True when a JSON text is over the one size limit (counted in UTF-8 bytes, as the database counts it).
+export function jsonTooLarge(json: string): boolean {
+  return new TextEncoder().encode(json).length > FORM_LIMITS.jsonMaxBytes;
+}
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const AMOUNT = /^(?:0|[1-9]\d{0,6})(?:\.\d{1,2})?$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

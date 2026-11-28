@@ -9,6 +9,7 @@ import type { AuthContext } from "@/lib/auth/context";
 import { ROLE_PERMISSIONS, type RoleKey } from "@/lib/auth/roles";
 import { createDb, type Db } from "@/lib/db";
 import { staffDb } from "@/lib/db-context";
+import { FORM_LIMITS, parseFieldDefs } from "@/lib/forms/fields";
 import { realRoleIds } from "./roles-helper";
 import { giveSession, purgeTestAuditRows } from "./session-helper";
 
@@ -273,5 +274,85 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
     }
     expect((await raw.query(`SELECT count(*)::int AS n FROM form_fields WHERE template_id = $1`, [id])).rows[0].n).toBe(1);
     expect((await tpl(id)).status).toBe("DRAFT");
+  });
+
+  // ---------------------------------------------------------------------------
+  // Submit gate (step 2, migration 20261128000300_form_submit_gate; design §4.2): the database checks field settings
+  // itself, and one size limit holds for the app and the database.
+  // ---------------------------------------------------------------------------
+  const opts2 = [{ key: "a", label: "A" }, { key: "b", label: "B" }];
+  const one = (type: string, config: unknown, extra: Record<string, unknown> = {}) =>
+    [{ key: "f", label: "F", type, ...(["DROPDOWN", "RADIO", "CHECKBOXES"].includes(type) ? { options: opts2 } : {}), config, ...extra }];
+
+  it("refuses field settings that do not fit the field type, as the app's rules do (submit gate)", async () => {
+    const id = await create();
+    const bad: [string, unknown][] = [
+      ["SHORT_TEXT", { maxLength: 0 }], ["SHORT_TEXT", { maxLength: 201 }], ["SHORT_TEXT", { maxLength: 1.5 }], ["SHORT_TEXT", { maxLength: "10" }],
+      ["LONG_TEXT", { maxLength: 4001 }],
+      ["NUMBER", { min: "1" }], ["NUMBER", { min: 5, max: 1 }], ["NUMBER", { integer: "yes" }],
+      ["DATE", { minDate: "2026-02-30" }], ["DATE", { minDate: "26-01-01" }], ["DATE", { maxDate: 5 }], ["DATE", { minDate: "2026-03-02", maxDate: "2026-03-01" }],
+      ["CHECKBOXES", { minChoices: 3 }], ["CHECKBOXES", { maxChoices: -1 }], ["CHECKBOXES", { minChoices: 1.5 }], ["CHECKBOXES", { minChoices: 2, maxChoices: 1 }],
+      ["RATING", { scale: 2 }], ["RATING", { scale: 11 }], ["RATING", { scale: 5.5 }],
+      ["FILE_UPLOAD", { maxFiles: 0 }], ["FILE_UPLOAD", { maxFiles: 4 }], ["FILE_UPLOAD", { kinds: [] }], ["FILE_UPLOAD", { kinds: ["exe"] }],
+      ["FILE_UPLOAD", { kinds: ["photo", "photo"] }], ["FILE_UPLOAD", { kinds: "photo" }],
+      ["YES_NO", { role: "boss" }], ["YES_NO", { role: 5 }],
+      ["YES_NO", { maxLength: 5 }], ["SHORT_TEXT", { foo: 1 }], ["DROPDOWN", { minChoices: 1 }], ["AMOUNT", { min: 1 }], ["SECTION", { scale: 5 }],
+    ];
+    for (const [type, config] of bad) {
+      // The app's parser refuses these or drops the unknown keys; the database refuses them as sent.
+      expect(await refusal(save(id, one(type, config))), `${type} ${JSON.stringify(config)}`).toMatch(/form_bad_config/);
+    }
+    // Every config the app's parser produces is accepted as it is.
+    const good: [string, unknown][] = [
+      ["SHORT_TEXT", { maxLength: 200 }], ["LONG_TEXT", { maxLength: 1 }], ["NUMBER", { min: -1.5, max: 1e9, integer: true }], ["NUMBER", { min: 3, max: 3 }],
+      ["DATE", { minDate: "2024-02-29", maxDate: "2024-02-29" }], ["CHECKBOXES", { minChoices: 0, maxChoices: 2 }], ["RATING", { scale: 3 }], ["RATING", { scale: 10 }],
+      ["FILE_UPLOAD", { maxFiles: 3, kinds: ["pdf"] }], ["FILE_UPLOAD", {}], ["RATING", {}], ["YES_NO", { role: "voucher_description" }], ["YES_NO", {}], ["YES_NO", null],
+    ];
+    for (const [type, config] of good) {
+      const parsed = parseFieldDefs(one(type, config));
+      expect(parsed.ok, `${type} ${JSON.stringify(config)}`).toBe(true);
+      if (parsed.ok) expect(await refusal(save(id, parsed.value)), `${type} ${JSON.stringify(config)}`).toBe("allowed");
+      expect(await refusal(save(id, one(type, config))), `raw ${type} ${JSON.stringify(config)}`).toBe("allowed");
+    }
+    // Field and choice objects carry only the known properties.
+    expect(await refusal(save(id, one("YES_NO", {}, { junk: "x" })))).toMatch(/form_bad_field/);
+    expect(await refusal(save(id, [{ key: "f", label: "F", type: "DROPDOWN", options: [{ key: "a", label: "A", colour: "red" }] }]))).toMatch(/form_bad_option/);
+  });
+
+  it("takes the largest legal form and refuses anything bigger, even when the app check is bypassed (submit gate)", async () => {
+    expect((await raw.query(`SELECT form_json_max() AS n`)).rows[0].n).toBe(FORM_LIMITS.jsonMaxBytes);
+    // The worst case: 60 choice fields at every text limit, written in characters JSON escapes to 6 bytes each.
+    const W = "\u0001";
+    const k = (i: number, p: string) => `${p}${String(i).padStart(3, "0")}`.padEnd(40, "x");
+    const biggest = Array.from({ length: FORM_LIMITS.fieldsMax }, (_, i) => ({
+      key: k(i, "f"), label: W.repeat(FORM_LIMITS.labelMax), description: W.repeat(FORM_LIMITS.fieldDescriptionMax), type: "CHECKBOXES", required: true,
+      options: Array.from({ length: FORM_LIMITS.optionsMax }, (_, j) => ({ key: k(j, "o"), label: W.repeat(FORM_LIMITS.optionLabelMax) })),
+      // No voucher role: roles publish only in voucher forms, and never on a choice field.
+      config: { minChoices: FORM_LIMITS.optionsMax, maxChoices: FORM_LIMITS.optionsMax },
+    }));
+    const parsed = parseFieldDefs(biggest);
+    expect(parsed.ok).toBe(true);
+    expect(new TextEncoder().encode(JSON.stringify(parsed.ok ? parsed.value : [])).length).toBeLessThanOrEqual(FORM_LIMITS.jsonMaxBytes);
+    const id = await create();
+    expect(await refusal(save(id, parsed.ok ? parsed.value : []))).toBe("allowed");
+    expect(await refusal(publish(id))).toBe("allowed");
+    // A label whose trimmed text is legal, padded past the limit with spaces, is refused for its size alone.
+    const padded = [{ key: "f", label: `F${" ".repeat(FORM_LIMITS.jsonMaxBytes)}`, type: "YES_NO" }];
+    expect(await refusal(save(id, padded))).toMatch(/form_too_large/);
+    // Answers: the worst legal set fits, one byte more does not.
+    const answers = Object.fromEntries(Array.from({ length: FORM_LIMITS.fieldsMax }, (_, i) => [k(i, "f"), W.repeat(FORM_LIMITS.longTextMax)]));
+    const size = async (v: unknown) => refusal(raw.query(`SELECT form_check_answers_size($1::jsonb)::text`, [JSON.stringify(v)]));
+    expect(await size(answers)).toBe("allowed");
+    const bytes = (await raw.query(`SELECT octet_length($1::jsonb::text) AS n`, [JSON.stringify({ a: "" })])).rows[0].n as number;
+    expect(await size({ a: "x".repeat(FORM_LIMITS.jsonMaxBytes - bytes) })).toBe("allowed");
+    expect(await size({ a: "x".repeat(FORM_LIMITS.jsonMaxBytes - bytes + 1) })).toMatch(/form_answers_too_large/);
+    expect(await refusal(raw.query(`SELECT form_check_answers_size('[]'::jsonb)::text`))).toMatch(/form_bad_answers/);
+  });
+
+  it("the size and settings checks cannot be called by the app account on their own", async () => {
+    const r = await raw.query(`SELECT p.proname, has_function_privilege('hr_runtime', p.oid, 'EXECUTE') AS runtime,
+      has_function_privilege('public', p.oid, 'EXECUTE') AS everyone FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname IN ('form_json_max', 'form_is_day', 'form_check_answers_size', 'form_check_fields') ORDER BY p.proname`);
+    expect(r.rows).toEqual(["form_check_answers_size", "form_check_fields", "form_is_day", "form_json_max"].map((proname) => ({ proname, runtime: false, everyone: false })));
   });
 });

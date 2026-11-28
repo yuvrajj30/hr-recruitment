@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/attendance/rules";
-import { parseFieldDefs, parseTemplateInput } from "@/lib/forms/fields";
+import { jsonTooLarge, parseFieldDefs, parseTemplateInput } from "@/lib/forms/fields";
 import { archiveTemplate, createTemplate, deleteTemplate, publishTemplate, restoreTemplate, saveFields, updateTemplate } from "@/lib/forms/templates";
 import { actionFailure, signedInAction, singleString } from "@/lib/recruitment/action-helpers";
 import type { FormState } from "@/lib/recruitment/form-state";
@@ -64,7 +64,7 @@ export async function updateTemplateAction(prev: FormState, formData: FormData):
 export async function saveFieldsAction(prev: FormState, formData: FormData): Promise<FormState> {
   const id = templateIdOf(formData);
   const json = singleString(formData, "fields");
-  if (!id || json === null || json.length > 200_000) return NOT_POSSIBLE;
+  if (!id || json === null || jsonTooLarge(json)) return NOT_POSSIBLE;
   let raw: unknown;
   try {
     raw = JSON.parse(json);

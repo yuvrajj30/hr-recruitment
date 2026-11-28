@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerInputText, type FieldDef, parseFieldDefs, parseTemplateInput, publishProblems, relabelOption, slugKey, validateAnswer } from "@/lib/forms/fields";
+import { answerInputText, type FieldDef, FORM_LIMITS, jsonTooLarge, parseFieldDefs, parseTemplateInput, publishProblems, relabelOption, slugKey, validateAnswer } from "@/lib/forms/fields";
 import { FORM_DB_MESSAGES, formRefusal } from "@/lib/forms/messages";
 
 const f = (o: Partial<FieldDef> & Pick<FieldDef, "key" | "type">): FieldDef =>
@@ -122,5 +122,24 @@ describe("editor and renderer helpers (review fixes)", () => {
     expect(relabelOption(options, 1, "Milk", saved)).toEqual([options[0], { key: "milk", label: "Milk" }]);
     // A new choice never takes a key that another choice already uses.
     expect(relabelOption(options, 1, "Supplies", saved)[1]!.key).toBe("supplies_2");
+  });
+});
+
+describe("size limit (submit gate)", () => {
+  it("measures the JSON in UTF-8 bytes against the one limit the database also uses", () => {
+    expect(FORM_LIMITS.jsonMaxBytes).toBe(1_500_000);
+    expect(jsonTooLarge("x".repeat(FORM_LIMITS.jsonMaxBytes))).toBe(false);
+    expect(jsonTooLarge("x".repeat(FORM_LIMITS.jsonMaxBytes + 1))).toBe(true);
+    // Three bytes each in UTF-8: half the limit in characters is already over it.
+    expect(jsonTooLarge("₹".repeat(FORM_LIMITS.jsonMaxBytes / 2))).toBe(true);
+  });
+});
+
+describe("messages for the submit gate's refusals", () => {
+  it("has a message for each new code", () => {
+    for (const code of ["form_bad_config", "form_too_large", "form_answers_too_large", "form_bad_answers"]) {
+      expect(FORM_DB_MESSAGES[code], code).toBeTruthy();
+      expect(formRefusal(`ERROR: ${code}`)).toBe(code);
+    }
   });
 });
