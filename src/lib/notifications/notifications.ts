@@ -9,7 +9,18 @@ import { notFound } from "@/lib/recruitment/errors";
 // change nothing but the read time (migrations 20261115140000_row_level_security, 20261116010000_security_hardening).
 // Notifications are written by database functions (e.g. the task functions), never by the app account.
 
-export type NotificationView = { id: string; type: string; subject: string; body: string; taskId: string | null; createdAt: Date; read: boolean };
+export type NotificationView = {
+  id: string; type: string; subject: string; body: string; taskId: string | null; href: string | null; createdAt: Date; read: boolean;
+};
+
+// Where a notification leads: its task, or its internal form (HR's record for a submitted form, otherwise the person's
+// own form; a new assignment opens "My forms").
+export function notificationHref(n: { type: string; taskId: string | null; internalSubmissionId: string | null }): string | null {
+  if (n.taskId) return `/tasks/${n.taskId}`;
+  if (n.type === "IFORM_SUBMITTED" && n.internalSubmissionId) return `/forms/submissions/${n.internalSubmissionId}`;
+  if (n.type.startsWith("IFORM_")) return n.internalSubmissionId ? `/forms/inbox/${n.internalSubmissionId}` : "/forms/inbox";
+  return null;
+}
 
 export async function listMyNotifications(rawDb: Db, ctx: AuthContext, limit = 30): Promise<NotificationView[]> {
   requirePermission(ctx, "notification:read");
@@ -17,9 +28,11 @@ export async function listMyNotifications(rawDb: Db, ctx: AuthContext, limit = 3
     where: { recipientUserId: ctx.user.id, channel: "IN_APP" },
     orderBy: { createdAt: "desc" },
     take: Math.min(Math.max(limit, 1), 100),
-    select: { id: true, type: true, subject: true, body: true, taskId: true, createdAt: true, readAt: true },
+    select: { id: true, type: true, subject: true, body: true, taskId: true, internalSubmissionId: true, createdAt: true, readAt: true },
   });
-  return rows.map((n) => ({ id: n.id, type: n.type, subject: n.subject, body: n.body, taskId: n.taskId, createdAt: n.createdAt, read: n.readAt !== null }));
+  return rows.map((n) => ({
+    id: n.id, type: n.type, subject: n.subject, body: n.body, taskId: n.taskId, href: notificationHref(n), createdAt: n.createdAt, read: n.readAt !== null,
+  }));
 }
 
 export async function unreadCount(rawDb: Db, ctx: AuthContext): Promise<number> {

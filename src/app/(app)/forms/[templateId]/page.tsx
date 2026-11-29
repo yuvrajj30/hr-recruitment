@@ -1,4 +1,4 @@
-import { Eye, FileQuestion } from "lucide-react";
+import { Eye, FileQuestion, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -66,6 +66,7 @@ async function FormContent({ params }: { params: Promise<{ templateId: string }>
   const canManage = auth.permissions.has("form:manage");
   const editable = canManage && t.status !== "ARCHIVED";
   const published = t.currentVersion !== null;
+  const assignable = auth.permissions.has("form:review") && t.status === "PUBLISHED" && t.starter === "HR_ASSIGNS" && t.purpose !== "VOUCHER";
 
   return (
     <div className="space-y-6">
@@ -73,12 +74,22 @@ async function FormContent({ params }: { params: Promise<{ templateId: string }>
         title={t.title}
         description={t.description ?? undefined}
         actions={
-          <Button asChild variant="secondary">
-            <Link href={`/forms/${t.id}/preview`}>
-              <Eye aria-hidden />
-              Preview
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {assignable && (
+              <Button asChild>
+                <Link href={`/forms/${t.id}/assign`}>
+                  <Send aria-hidden />
+                  Assign
+                </Link>
+              </Button>
+            )}
+            <Button asChild variant="secondary">
+              <Link href={`/forms/${t.id}/preview`}>
+                <Eye aria-hidden />
+                Preview
+              </Link>
+            </Button>
+          </div>
         }
       />
       <FormsNav canManage={canManage} />

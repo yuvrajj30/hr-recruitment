@@ -62,8 +62,8 @@ async function NotificationsContent() {
                   <div className="min-w-0">
                     <p className={n.read ? "text-fg" : "font-semibold text-fg"}>
                       {!n.read && <span className="sr-only">Unread: </span>}
-                      {n.taskId ? (
-                        <Link href={`/tasks/${n.taskId}`} className="hover:underline">
+                      {n.href ? (
+                        <Link href={n.href} className="hover:underline">
                           {n.subject}
                         </Link>
                       ) : (

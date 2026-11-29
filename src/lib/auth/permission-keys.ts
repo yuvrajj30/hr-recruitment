@@ -41,6 +41,7 @@ export const PERMISSION_KEYS = [
   "form:read",
   "form:manage",
   "form:assign",
+  "form:review",
   "interview:read",
   "interview:schedule",
   "interview:update",
@@ -78,6 +79,7 @@ export const PERMISSION_KEYS = [
   "self:leave_read",
   "notification:read",
   "self:task",
+  "self:form",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];

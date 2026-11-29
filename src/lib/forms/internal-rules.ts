@@ -1,0 +1,55 @@
+// Form Builder step 2: the pure rules of internal forms (outlet audits, supervision checks, general forms), shared by the
+// screens and services. The database functions (app_iform_*) enforce the same lifecycle and numbering.
+// Design: docs/superpowers/specs/2026-11-28-form-builder-design.md sections 6.1-6.3.
+import type { InternalPurpose, Review, Subject } from "./fields";
+
+export const SUBMISSION_STATUSES = ["DRAFT", "SUBMITTED", "CHANGES_REQUESTED", "REVIEWED", "CANCELLED"] as const;
+export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+export const ASSIGNMENT_STATUSES = ["OPEN", "SUBMITTED", "CANCELLED", "FILLER_UNAVAILABLE"] as const;
+export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
+export type FormAction = "submit" | "review" | "request_changes" | "cancel";
+
+export const STATUS_LABELS: Record<SubmissionStatus, string> = {
+  DRAFT: "Draft", SUBMITTED: "Submitted", CHANGES_REQUESTED: "Changes requested", REVIEWED: "Reviewed", CANCELLED: "Cancelled",
+};
+export const ASSIGNMENT_LABELS: Record<AssignmentStatus, string> = {
+  OPEN: "Open", SUBMITTED: "Submitted", CANCELLED: "Cancelled", FILLER_UNAVAILABLE: "Needs a new person",
+};
+
+export const NUMBER_PREFIX: Record<InternalPurpose, string> = { OUTLET_AUDIT: "AUD", SUPERVISION_CHECK: "SUP", GENERAL: "FRM", VOUCHER: "VCH" };
+
+// AUD-2026-0012: at least 4 digits, more after 9999.
+export function formNumber(purpose: InternalPurpose, year: number, n: number): string {
+  return `${NUMBER_PREFIX[purpose]}-${year}-${String(n).padStart(4, "0")}`;
+}
+
+// The next status, or null when the move is not in the lifecycle (design 6.3; vouchers come in step 3). A form without a
+// review is final once submitted.
+export function nextStatus(review: Review, from: SubmissionStatus, action: FormAction): SubmissionStatus | null {
+  if (action === "submit") return from === "DRAFT" || (from === "CHANGES_REQUESTED" && review === "HR_REVIEW") ? "SUBMITTED" : null;
+  if (review !== "HR_REVIEW") return action === "cancel" && from === "DRAFT" ? "CANCELLED" : null;
+  if (action === "review") return from === "SUBMITTED" ? "REVIEWED" : null;
+  if (action === "request_changes") return from === "SUBMITTED" ? "CHANGES_REQUESTED" : null;
+  return from === "DRAFT" || from === "SUBMITTED" || from === "CHANGES_REQUESTED" ? "CANCELLED" : null;
+}
+
+// Who may try which action in which status: the filler works on and cancels their own draft; HR reviews, asks for
+// changes and cancels anything not final (with a reason).
+export function canAct(status: SubmissionStatus, role: "filler" | "hr", action: FormAction): boolean {
+  if (role === "filler") {
+    if (action === "submit") return status === "DRAFT" || status === "CHANGES_REQUESTED";
+    if (action === "cancel") return status === "DRAFT" || status === "CHANGES_REQUESTED";
+    return false;
+  }
+  if (action === "submit") return false;
+  if (action === "cancel") return status === "DRAFT" || status === "SUBMITTED" || status === "CHANGES_REQUESTED";
+  return status === "SUBMITTED";
+}
+
+// What a form of each purpose may be about: an audit is about an outlet, a check about an employee (often at an outlet),
+// a general form about anything.
+export function subjectAllowed(purpose: InternalPurpose, subject: Subject): boolean {
+  if (purpose === "OUTLET_AUDIT") return subject === "OUTLET";
+  if (purpose === "SUPERVISION_CHECK") return subject === "EMPLOYEE" || subject === "OUTLET_AND_EMPLOYEE";
+  return true;
+}

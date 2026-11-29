@@ -363,6 +363,24 @@ export function validateAnswer(field: FieldDef, value: unknown): string | null {
   }
 }
 
+// Every answer of a form, by field key (empty when all are acceptable). Keys that are not answerable questions of the form
+// are refused, so nothing unexpected is stored; `fileCounts` is how many files each file field holds (the database checks
+// the same on submit: design 4.2).
+export function validateAnswers(fields: FieldDef[], answers: Record<string, unknown>, fileCounts: Record<string, number>): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const byKey = new Map(fields.filter((x) => x.type !== "SECTION").map((x) => [x.key, x]));
+  for (const key of Object.keys(answers)) if (!byKey.has(key)) errors[key] = "This question is not in the form.";
+  for (const field of byKey.values()) {
+    const value = answers[field.key];
+    const message = validateAnswer(field, value);
+    if (message) errors[field.key] = message;
+    else if (field.type === "FILE_UPLOAD" && (fileCounts[field.key] ?? 0) > (field.config.maxFiles ?? 1)) {
+      errors[field.key] = `Attach at most ${field.config.maxFiles ?? 1} file${(field.config.maxFiles ?? 1) === 1 ? "" : "s"}.`;
+    }
+  }
+  return errors;
+}
+
 // ---------------------------------------------------------------------------
 // The builder: an internal name from a label ("Floor is clean?" -> "floor_is_clean", or "_2", "_3" ... when taken).
 // ---------------------------------------------------------------------------

@@ -47,6 +47,11 @@ const DEFINER_FUNCTIONS: Record<string, boolean> = {
   // form builder (20261128000100_form_builder_definitions): the only way to change form definitions
   app_form_create_template: true, app_form_update_template: true, app_form_save_fields: true, app_form_publish: true,
   app_form_archive: true, app_form_restore: true, app_form_delete_template: true,
+  // internal forms (20261129000300_internal_forms_functions): the only way to fill in audits, checks and general forms
+  app_iform_assign: true, app_iform_start: true, app_iform_start_own: true, app_iform_save_draft: true, app_iform_add_file: true,
+  app_iform_remove_file: true, app_iform_submit: true,
+  app_iform_review: true, app_iform_request_changes: true, app_iform_cancel: true, app_iform_cancel_assignment: true, app_iform_reassign: true,
+  app_iform_housekeeping: false,
   // internal only
   app_remove_candidate_core: false, guard_application_candidate_removed: false, guard_employee_manager: false, record_employee_assignment: false, guard_employee_status: false, close_employee_assignment: false, app_candidate_profile_internal: false, app_password_matches: false, app_invitation_sender_ok: false, org_active_super_admins: false,
   guard_last_super_admin: false, guard_owner_is_super_admin: false, guard_session_changes: false, check_application_document_owner: false,

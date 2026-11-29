@@ -70,7 +70,7 @@ export function FormRenderer({ fields, mode }: { fields: FieldDef[]; mode: "prev
   );
 }
 
-function Answer({ field: f, id, value, onChange, invalid }: { field: FieldDef; id: string; value: unknown; onChange: (v: unknown) => void; invalid: boolean }) {
+export function Answer({ field: f, id, value, onChange, invalid }: { field: FieldDef; id: string; value: unknown; onChange: (v: unknown) => void; invalid: boolean }) {
   const text = answerInputText(value);
   const common = { id, "aria-invalid": invalid || undefined };
   switch (f.type) {

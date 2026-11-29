@@ -226,6 +226,36 @@ enum NotificationType {
   TASK_APPROVED
   TASK_CANCELLED
   TASK_DUE
+  IFORM_ASSIGNED
+  IFORM_SUBMITTED
+  IFORM_CHANGES_REQUESTED
+  IFORM_REVIEWED
+}
+
+// Form Builder step 2 (internal forms: audits, supervision checks, general forms), migration 20261129000000.
+enum InternalAssignmentStatus {
+  OPEN
+  SUBMITTED
+  CANCELLED
+  FILLER_UNAVAILABLE
+}
+
+enum InternalSubmissionStatus {
+  DRAFT
+  SUBMITTED
+  CHANGES_REQUESTED
+  REVIEWED
+  CANCELLED
+}
+
+enum InternalEventKind {
+  ASSIGNED
+  SUBMITTED
+  CHANGES_REQUESTED
+  REVIEWED
+  CANCELLED
+  REASSIGNED
+  FILLER_UNAVAILABLE
 }
 
 enum NotificationChannel {
@@ -319,31 +349,34 @@ model Organization {
   createdAt                        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  owner                  User                          @relation("OrganizationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
-  members                OrganizationMember[]
-  sessions               Session[]
-  departments            Department[]
-  outlets                Outlet[]
-  designations           Designation[]
-  employees              Employee[]
-  shifts                 Shift[]
-  attendanceRecords      AttendanceRecord[]
-  attendanceRequests     AttendanceCorrectionRequest[]
-  shiftPatterns          EmployeeShiftPattern[]
-  jobs                   JobOpening[]
-  formTemplates          FormTemplate[]
-  candidates             OrganizationCandidate[]
-  candidateProfiles      CandidateProfile[]
-  candidateLoginTokens   CandidateLoginToken[]
-  documents              CandidateDocument[]
-  notifications          Notification[]
-  auditLogs              AuditLog[]
-  integrationConnections IntegrationConnection[]
-  apiClients             ApiClient[]
-  staffInvitations       StaffInvitation[]
-  leaveTypes             LeaveType[]
-  holidays               Holiday[]
-  tasks                  Task[]
+  owner                   User                          @relation("OrganizationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  members                 OrganizationMember[]
+  sessions                Session[]
+  departments             Department[]
+  outlets                 Outlet[]
+  designations            Designation[]
+  employees               Employee[]
+  shifts                  Shift[]
+  attendanceRecords       AttendanceRecord[]
+  attendanceRequests      AttendanceCorrectionRequest[]
+  shiftPatterns           EmployeeShiftPattern[]
+  jobs                    JobOpening[]
+  formTemplates           FormTemplate[]
+  candidates              OrganizationCandidate[]
+  candidateProfiles       CandidateProfile[]
+  candidateLoginTokens    CandidateLoginToken[]
+  documents               CandidateDocument[]
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+  integrationConnections  IntegrationConnection[]
+  apiClients              ApiClient[]
+  staffInvitations        StaffInvitation[]
+  leaveTypes              LeaveType[]
+  holidays                Holiday[]
+  tasks                   Task[]
+  internalFormAssignments InternalFormAssignment[]
+  internalFormSubmissions InternalFormSubmission[]
+  formCounters            FormCounter[]
 
   @@index([ownerUserId])
   @@map("organizations")
@@ -405,6 +438,13 @@ model User {
   taskResourcesAdded        TaskResource[]                @relation("TaskResourceAddedBy")
   taskResourcesRemoved      TaskResource[]                @relation("TaskResourceRemovedBy")
   publishedFormVersions     FormTemplateVersion[]         @relation("FormVersionPublishedBy")
+  iformAssigned             InternalFormAssignment[]      @relation("IFormAssignedBy")
+  iformRaised               InternalFormSubmission[]      @relation("IFormRaisedBy")
+  iformRequested            InternalFormSubmission[]      @relation("IFormRequesterUser")
+  iformReviewed             InternalFormSubmission[]      @relation("IFormReviewedBy")
+  iformRevisions            InternalFormRevision[]        @relation("IFormRevisionSubmittedBy")
+  iformFiles                InternalFormFile[]            @relation("IFormFileUploadedBy")
+  iformEvents               InternalFormEvent[]           @relation("IFormEventActor")
 
   @@map("users")
 }
@@ -1055,14 +1095,16 @@ model FormTemplate {
   hasUnpublishedChanges Boolean           @default(false) @map("has_unpublished_changes")
   currentVersionId      String?           @map("current_version_id") @db.Uuid
 
-  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  createdBy      User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  fields         FormField[]
-  assignments    FormAssignment[]
-  submissions    FormSubmission[]
-  jobs           JobOpening[]          @relation("JobApplicationForm")
-  versions       FormTemplateVersion[] @relation("TemplateVersions")
-  currentVersion FormTemplateVersion?  @relation("CurrentVersion", fields: [organizationId, id, currentVersionId], references: [organizationId, templateId, id], onDelete: NoAction, onUpdate: NoAction, map: "form_templates_current_version_fkey")
+  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy           User                     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  fields              FormField[]
+  assignments         FormAssignment[]
+  submissions         FormSubmission[]
+  jobs                JobOpening[]             @relation("JobApplicationForm")
+  versions            FormTemplateVersion[]    @relation("TemplateVersions")
+  currentVersion      FormTemplateVersion?     @relation("CurrentVersion", fields: [organizationId, id, currentVersionId], references: [organizationId, templateId, id], onDelete: NoAction, onUpdate: NoAction, map: "form_templates_current_version_fkey")
+  internalAssignments InternalFormAssignment[]
+  internalSubmissions InternalFormSubmission[]
 
   @@unique([organizationId, id])
   @@index([organizationId, purpose, status])
@@ -1080,13 +1122,166 @@ model FormTemplateVersion {
   publishedById  String?  @map("published_by_id") @db.Uuid
   publishedAt    DateTime @default(now()) @map("published_at") @db.Timestamptz(6)
 
-  template    FormTemplate   @relation("TemplateVersions", fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "form_template_versions_template_fkey")
-  publishedBy User?          @relation("FormVersionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
-  currentOf   FormTemplate[] @relation("CurrentVersion")
+  template            FormTemplate             @relation("TemplateVersions", fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, map: "form_template_versions_template_fkey")
+  publishedBy         User?                    @relation("FormVersionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  currentOf           FormTemplate[]           @relation("CurrentVersion")
+  internalAssignments InternalFormAssignment[]
+  internalSubmissions InternalFormSubmission[]
 
   @@unique([organizationId, templateId, number])
   @@unique([organizationId, templateId, id])
   @@map("form_template_versions")
+}
+
+// ----------------------------------------------------------------------------
+// Form Builder step 2: internal forms (outlet audits, supervision checks, general forms). Migration
+// 20261129000200_internal_forms_tables. The app account reads these tables only; app_iform_* functions write them.
+// The partial unique index "internal_form_submissions_one_live_per_assignment" lives in the migration only.
+// ----------------------------------------------------------------------------
+model InternalFormAssignment {
+  id                String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String                   @map("organization_id") @db.Uuid
+  templateId        String                   @map("template_id") @db.Uuid
+  versionId         String                   @map("version_id") @db.Uuid
+  fillerEmployeeId  String                   @map("filler_employee_id") @db.Uuid
+  subjectOutletId   String?                  @map("subject_outlet_id") @db.Uuid
+  subjectEmployeeId String?                  @map("subject_employee_id") @db.Uuid
+  subjectLabel      String                   @map("subject_label")
+  dueOn             DateTime?                @map("due_on") @db.Date
+  status            InternalAssignmentStatus @default(OPEN)
+  assignedByUserId  String?                  @map("assigned_by_user_id") @db.Uuid
+  createdAt         DateTime                 @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  closedAt          DateTime?                @map("closed_at") @db.Timestamptz(6)
+
+  organization    Organization             @relation(fields: [organizationId], references: [id])
+  template        FormTemplate             @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_assignments_template_fkey")
+  version         FormTemplateVersion      @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_assignments_version_fkey")
+  filler          Employee                 @relation("IFormAssignmentFiller", fields: [organizationId, fillerEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_assignments_filler_fkey")
+  subjectOutlet   Outlet?                  @relation("IFormAssignmentOutlet", fields: [organizationId, subjectOutletId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_assignments_outlet_fkey")
+  subjectEmployee Employee?                @relation("IFormAssignmentSubject", fields: [organizationId, subjectEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_assignments_subject_fkey")
+  assignedBy      User?                    @relation("IFormAssignedBy", fields: [assignedByUserId], references: [id], map: "internal_form_assignments_assigned_by_fkey")
+  submissions     InternalFormSubmission[]
+  events          InternalFormEvent[]
+
+  @@unique([organizationId, id])
+  @@index([fillerEmployeeId, status])
+  @@index([organizationId, status])
+  @@map("internal_form_assignments")
+}
+
+model InternalFormSubmission {
+  id                  String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String                   @map("organization_id") @db.Uuid
+  templateId          String                   @map("template_id") @db.Uuid
+  versionId           String                   @map("version_id") @db.Uuid
+  purpose             FormPurpose
+  assignmentId        String?                  @map("assignment_id") @db.Uuid
+  number              String?
+  raisedByUserId      String?                  @map("raised_by_user_id") @db.Uuid
+  requesterEmployeeId String?                  @map("requester_employee_id") @db.Uuid
+  requesterUserId     String?                  @map("requester_user_id") @db.Uuid
+  subjectOutletId     String?                  @map("subject_outlet_id") @db.Uuid
+  subjectEmployeeId   String?                  @map("subject_employee_id") @db.Uuid
+  subjectLabel        String                   @map("subject_label")
+  draftAnswers        Json                     @default("{}") @map("draft_answers")
+  status              InternalSubmissionStatus @default(DRAFT)
+  currentRevision     Int                      @default(0) @map("current_revision")
+  reviewedByUserId    String?                  @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt          DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  createdAt           DateTime                 @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                 @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization            @relation(fields: [organizationId], references: [id])
+  template        FormTemplate            @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_template_fkey")
+  version         FormTemplateVersion     @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_version_fkey")
+  assignment      InternalFormAssignment? @relation(fields: [organizationId, assignmentId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_assignment_fkey")
+  requester       Employee?               @relation("IFormRequester", fields: [organizationId, requesterEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_requester_fkey")
+  subjectOutlet   Outlet?                 @relation("IFormSubmissionOutlet", fields: [organizationId, subjectOutletId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_outlet_fkey")
+  subjectEmployee Employee?               @relation("IFormSubmissionSubject", fields: [organizationId, subjectEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_subject_fkey")
+  raisedBy        User?                   @relation("IFormRaisedBy", fields: [raisedByUserId], references: [id], map: "internal_form_submissions_raised_by_fkey")
+  requesterUser   User?                   @relation("IFormRequesterUser", fields: [requesterUserId], references: [id], map: "internal_form_submissions_requester_user_fkey")
+  reviewedBy      User?                   @relation("IFormReviewedBy", fields: [reviewedByUserId], references: [id], map: "internal_form_submissions_reviewed_by_fkey")
+  revisions       InternalFormRevision[]
+  files           InternalFormFile[]
+  events          InternalFormEvent[]
+  notifications   Notification[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, purpose, number])
+  @@index([organizationId, status])
+  @@index([raisedByUserId])
+  @@map("internal_form_submissions")
+}
+
+// Append-only (trigger internal_form_revisions_append_only).
+model InternalFormRevision {
+  organizationId    String   @map("organization_id") @db.Uuid
+  submissionId      String   @map("submission_id") @db.Uuid
+  revision          Int
+  answers           Json
+  submittedByUserId String?  @map("submitted_by_user_id") @db.Uuid
+  submittedAt       DateTime @default(dbgenerated("clock_timestamp()")) @map("submitted_at") @db.Timestamptz(6)
+
+  submission  InternalFormSubmission @relation(fields: [organizationId, submissionId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_revisions_submission_fkey")
+  submittedBy User?                  @relation("IFormRevisionSubmittedBy", fields: [submittedByUserId], references: [id], map: "internal_form_revisions_submitted_by_fkey")
+
+  @@id([submissionId, revision])
+  @@map("internal_form_revisions")
+}
+
+model InternalFormFile {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  submissionId     String   @map("submission_id") @db.Uuid
+  fieldKey         String   @map("field_key")
+  storageKey       String   @unique @map("storage_key")
+  originalName     String   @map("original_name")
+  mimeType         String   @map("mime_type")
+  sizeBytes        Int      @map("size_bytes")
+  sha256           String
+  uploadedByUserId String?  @map("uploaded_by_user_id") @db.Uuid
+  firstRevision    Int?     @map("first_revision")
+  createdAt        DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  submission InternalFormSubmission @relation(fields: [organizationId, submissionId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_files_submission_fkey")
+  uploadedBy User?                  @relation("IFormFileUploadedBy", fields: [uploadedByUserId], references: [id], map: "internal_form_files_uploaded_by_fkey")
+
+  @@unique([organizationId, id])
+  @@index([submissionId])
+  @@map("internal_form_files")
+}
+
+// Append-only (trigger internal_form_events_append_only).
+model InternalFormEvent {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  submissionId   String?           @map("submission_id") @db.Uuid
+  assignmentId   String?           @map("assignment_id") @db.Uuid
+  kind           InternalEventKind
+  note           String?
+  actorUserId    String?           @map("actor_user_id") @db.Uuid
+  createdAt      DateTime          @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  submission InternalFormSubmission? @relation(fields: [organizationId, submissionId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_events_submission_fkey")
+  assignment InternalFormAssignment? @relation(fields: [organizationId, assignmentId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_events_assignment_fkey")
+  actor      User?                   @relation("IFormEventActor", fields: [actorUserId], references: [id], map: "internal_form_events_actor_fkey")
+
+  @@index([assignmentId])
+  @@index([submissionId])
+  @@map("internal_form_events")
+}
+
+// Internal to the submit function (no policy, no rights for the app).
+model FormCounter {
+  organizationId String      @map("organization_id") @db.Uuid
+  purpose        FormPurpose
+  year           Int
+  lastNumber     Int         @default(0) @map("last_number")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, purpose, year])
+  @@map("form_counters")
 }
 
 model FormField {
@@ -1411,11 +1606,13 @@ model Notification {
   readAt          DateTime?           @map("read_at") @db.Timestamptz(6)
   createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  recipient    User?        @relation(fields: [recipientUserId], references: [id], onDelete: SetNull)
-  application  Application? @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: NoAction)
-  taskId       String?      @map("task_id") @db.Uuid
-  task         Task?        @relation(fields: [organizationId, taskId], references: [organizationId, id], onDelete: Cascade, map: "notifications_task_fkey")
+  organization         Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  recipient            User?                   @relation(fields: [recipientUserId], references: [id], onDelete: SetNull)
+  application          Application?            @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: NoAction)
+  taskId               String?                 @map("task_id") @db.Uuid
+  task                 Task?                   @relation(fields: [organizationId, taskId], references: [organizationId, id], onDelete: Cascade, map: "notifications_task_fkey")
+  internalSubmissionId String?                 @map("internal_submission_id") @db.Uuid
+  internalSubmission   InternalFormSubmission? @relation(fields: [organizationId, internalSubmissionId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "notifications_internal_submission_fkey")
 
   @@index([recipientUserId, readAt])
   @@index([organizationId, status, scheduledFor])
@@ -1619,13 +1816,15 @@ model Outlet {
   closingTime       DateTime? @map("closing_time") @db.Time(0)
   shiftBreakMinutes Int       @default(0) @map("shift_break_minutes")
 
-  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  employees    Employee[]
-  assignments  EmployeeAssignment[]
-  shifts       Shift[]
-  attendance   AttendanceRecord[]
-  holidays     Holiday[]
-  tasks        Task[]
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employees        Employee[]
+  assignments      EmployeeAssignment[]
+  shifts           Shift[]
+  attendance       AttendanceRecord[]
+  holidays         Holiday[]
+  tasks            Task[]
+  iformAssignments InternalFormAssignment[] @relation("IFormAssignmentOutlet")
+  iformSubmissions InternalFormSubmission[] @relation("IFormSubmissionOutlet")
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -1689,6 +1888,10 @@ model Employee {
   leaveLedger        LeaveLedgerEntry[]
   leaveRequests      LeaveRequest[]
   tasks              Task[]
+  iformFilling       InternalFormAssignment[]      @relation("IFormAssignmentFiller")
+  iformAboutAssigned InternalFormAssignment[]      @relation("IFormAssignmentSubject")
+  iformRequested     InternalFormSubmission[]      @relation("IFormRequester")
+  iformAbout         InternalFormSubmission[]      @relation("IFormSubmissionSubject")
 
   @@unique([organizationId, employeeCode])
   @@unique([organizationId, id])
