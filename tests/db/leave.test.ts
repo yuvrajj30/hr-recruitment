@@ -452,24 +452,32 @@ describe.skipIf(!enabled)("leave (test database)", () => {
 
     it("keeps the shift on a holiday inside leave and brings cancelled shifts back as soon as HR cancels the leave", async () => {
       const a = w.a;
-      const monNext = (await raw.query(`SELECT (date_trunc('week', (now() AT TIME ZONE $1)::date) + interval '7 days')::date::text AS d`, [TZ])).rows[0].d as string;
+      // The Monday after this week, but never tomorrow: on a Sunday that Monday is tomorrow, where the test above leaves
+      // a cancelled and a planned shift for emp2 (it records leave until tomorrow), so this one would see two shifts.
+      const monNext = (await raw.query(`SELECT (d + CASE WHEN d - t <= 1 THEN 7 ELSE 0 END)::text AS d
+        FROM (SELECT date_trunc('week', (now() AT TIME ZONE $1)::date)::date + 7 AS d, (now() AT TIME ZONE $1)::date AS t) x`, [TZ])).rows[0].d as string;
       const near = monNext.slice(0, 4) === addDays(monNext, 1).slice(0, 4) ? monNext : addDays(monNext, 1);
       const next = addDays(near, 1);
       await ok("a", "hr", `SELECT app_apply_standard_shifts()`);
       await raw.query(`INSERT INTO holidays (organization_id, day, name) VALUES ($1, $2::date, 'Holiday inside leave')`, [a.org, near]);
+      let leaveId: string | null = null;
       try {
         await configure("a", "CL", 12);
         await adjust("a", "emp2", "CL", Number(near.slice(0, 4)), 5);
         const r = await request("a", "emp2", "CL", near, next);
+        leaveId = (r.rows[0]?.id as string | undefined) ?? null;
         expect(r.error).toBeUndefined();
         expect(Number((await req(r.rows[0]!.id)).days)).toBe(1); // the holiday is not charged
         await ok("a", "hr", `SELECT app_decide_leave($1, true, NULL)`, [r.rows[0]!.id]);
         expect((await shiftsOn(a.e.emp2, near)).map((s) => s.status)).toEqual(["PLANNED"]); // holiday: not cancelled for leave
         expect(await shiftsOn(a.e.emp2, next)).toMatchObject([{ status: "CANCELLED", cancel_reason: "On leave" }]);
         await ok("a", "hr", `SELECT app_cancel_leave($1, 'Plans changed')`, [r.rows[0]!.id]);
+        leaveId = null; // cancelled by the test itself
         expect((await shiftsOn(a.e.emp2, next)).map((s) => s.status)).toEqual(["CANCELLED", "PLANNED"]); // back at once
         expect((await shiftsOn(a.e.emp2, near)).map((s) => s.status)).toEqual(["PLANNED"]);
       } finally {
+        // If the test stopped early, the leave must not stay behind: later tests record leave for the same person.
+        if (leaveId) await as("a", "hr", `SELECT app_cancel_leave($1, 'Test cleanup')`, [leaveId]);
         await raw.query(`DELETE FROM holidays WHERE organization_id = $1 AND name = 'Holiday inside leave'`, [a.org]);
       }
     });
