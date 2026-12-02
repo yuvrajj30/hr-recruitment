@@ -22,6 +22,11 @@ export const FORM_DB_MESSAGES: Record<string, string> = {
   form_answers_too_large: "These answers are too long to save. Shorten some of them.",
   form_bad_answers: "The answers could not be read. Reload the page and try again.",
   // Internal forms (step 2: audits, supervision checks, general forms; migrations 20261129000300 and 20261129000400).
+  // Vouchers (step 3; migrations 20261130000200 and 20261130000300).
+  own_voucher: "You cannot decide or pay a voucher you raised or that is your own expense. Another approver must do it.",
+  employee_has_login: "That employee has a login, so they raise their own vouchers.",
+  voucher_bad_payment: "Enter the date it was paid (today or earlier) and a payment reference of up to 100 characters.",
+  voucher_amount_mismatch: "The amount or date does not match the answers. Reload the page and try again.",
   form_review_locked: "Work has already started on this form, so whether HR reviews it can no longer change. Make a new form instead.",
   form_voucher_not_available: "Vouchers are not available yet.",
   form_not_published: "This form is not published, so no new work can start on it.",

@@ -42,6 +42,8 @@ export const PERMISSION_KEYS = [
   "form:manage",
   "form:assign",
   "form:review",
+  "voucher:approve",
+  "voucher:pay",
   "interview:read",
   "interview:schedule",
   "interview:update",

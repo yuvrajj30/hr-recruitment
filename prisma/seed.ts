@@ -79,6 +79,10 @@ const PERMISSIONS: Record<string, [key: string, description: string][]> = {
     ["form:assign", "Send forms to candidates"],
     ["form:review", "Assign, review and cancel internal forms"],
   ],
+  voucher: [
+    ["voucher:approve", "Approve, reject or ask for changes on vouchers"],
+    ["voucher:pay", "Record and correct voucher payments"],
+  ],
   interview: [
     ["interview:read", "View interviews"],
     ["interview:schedule", "Schedule interviews"],

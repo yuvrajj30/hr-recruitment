@@ -20,6 +20,7 @@ export type NavIcon =
   | "myforms"
   | "forms"
   | "formrecords"
+  | "vouchers"
   | "reports"
   | "announcements"
   | "settings"
@@ -50,6 +51,7 @@ export const NAV_ITEMS: readonly NavItemDefinition[] = [
   { key: "myforms", label: "My forms", href: "/forms/inbox", section: "workspace", status: "available", requiresAny: ["self:form"] },
   { key: "forms", label: "Form Builder", href: "/forms", section: "workspace", status: "available", requiresAny: ["form:read"] },
   { key: "formrecords", label: "Form records", href: "/forms/submissions", section: "workspace", status: "available", requiresAny: ["form:review"] },
+  { key: "vouchers", label: "Vouchers", href: "/vouchers", section: "workspace", status: "available", requiresAny: ["voucher:approve", "voucher:pay"] },
   { key: "reports", label: "Reports and Analytics", href: "/reports", section: "workspace", status: "available", requiresAny: ["report:read"] },
   { key: "announcements", label: "Announcements", href: "/announcements", section: "workspace", status: "planned", requiresAny: "everyone" },
   { key: "settings", label: "Organisation Settings", href: "/settings", section: "administration", status: "planned", requiresAny: ["org:update"] },

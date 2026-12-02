@@ -50,6 +50,9 @@ async function FillContent({ params, searchParams }: {
   }
   const submitted = (await searchParams).submitted;
   const editable = s.status === "DRAFT" || s.status === "CHANGES_REQUESTED";
+  // A voucher may also be cancelled by the person who raised it while it waits for approval.
+  const cancellable = editable || (s.purpose === "VOUCHER" && s.status === "PENDING_APPROVAL");
+  const rejection = s.status === "REJECTED" ? ([...s.events].reverse().find((e) => e.kind === "REJECTED")?.note ?? null) : null;
   const latest = s.revisions.at(-1);
 
   return (
@@ -61,7 +64,8 @@ async function FillContent({ params, searchParams }: {
         <SubmissionBadge status={s.status} />
       </div>
       {typeof submitted === "string" && <Alert tone="success">Submitted as {submitted}.</Alert>}
-      {s.changeNote && <Alert tone="warning">HR asked for changes: “{s.changeNote}”</Alert>}
+      {s.changeNote && <Alert tone="warning">{s.purpose === "VOUCHER" ? "The approver" : "HR"} asked for changes: “{s.changeNote}”</Alert>}
+      {rejection && <Alert tone="danger">Rejected: “{rejection}”</Alert>}
 
       <Card>
         <CardHeader>
@@ -78,7 +82,7 @@ async function FillContent({ params, searchParams }: {
           )}
         </CardBody>
       </Card>
-      {editable && <CancelFormButton submissionId={s.id} needReason={false} />}
+      {cancellable && <CancelFormButton submissionId={s.id} needReason={false} />}
     </div>
   );
 }

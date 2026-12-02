@@ -184,3 +184,12 @@ describe("messages for the internal forms' refusals (step 2)", () => {
     }
   });
 });
+
+describe("messages for the voucher refusals (step 3)", () => {
+  it("has a message for every code the voucher functions raise", () => {
+    for (const code of ["own_voucher", "employee_has_login", "voucher_bad_payment", "voucher_amount_mismatch", "stale_revision", "reason_required"]) {
+      expect(FORM_DB_MESSAGES[code], code).toBeTruthy();
+      expect(formRefusal(`ERROR: ${code}`), code).toBe(code);
+    }
+  });
+});

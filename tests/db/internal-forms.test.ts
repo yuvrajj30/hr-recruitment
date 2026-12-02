@@ -148,8 +148,9 @@ describe.skipIf(!enabled)("internal forms (test database)", { timeout: 120_000 }
     const labels = async (t: string) => (await raw.query(`SELECT unnest(enum_range(NULL::"${t}"))::text AS v`)).rows.map((r) => r.v);
     expect(await labels("NotificationType")).toEqual(expect.arrayContaining(["IFORM_ASSIGNED", "IFORM_SUBMITTED", "IFORM_CHANGES_REQUESTED", "IFORM_REVIEWED"]));
     expect(await labels("InternalAssignmentStatus")).toEqual(["OPEN", "SUBMITTED", "CANCELLED", "FILLER_UNAVAILABLE"]);
-    expect(await labels("InternalSubmissionStatus")).toEqual(["DRAFT", "SUBMITTED", "CHANGES_REQUESTED", "REVIEWED", "CANCELLED"]);
-    expect(await labels("InternalEventKind")).toEqual(["ASSIGNED", "SUBMITTED", "CHANGES_REQUESTED", "REVIEWED", "CANCELLED", "REASSIGNED", "FILLER_UNAVAILABLE"]);
+    // Step 3 (vouchers) adds four more of each after these.
+    expect((await labels("InternalSubmissionStatus")).slice(0, 5)).toEqual(["DRAFT", "SUBMITTED", "CHANGES_REQUESTED", "REVIEWED", "CANCELLED"]);
+    expect((await labels("InternalEventKind")).slice(0, 7)).toEqual(["ASSIGNED", "SUBMITTED", "CHANGES_REQUESTED", "REVIEWED", "CANCELLED", "REASSIGNED", "FILLER_UNAVAILABLE"]);
     const holders = async (key: string) => (await raw.query(`SELECT DISTINCT r.key FROM role_permissions rp JOIN roles r ON r.id = rp.role_id
       JOIN permissions p ON p.id = rp.permission_id WHERE p.key = $1 ORDER BY r.key`, [key])).rows.map((r) => r.key);
     expect(await holders("form:review")).toEqual(["HR_MANAGER", "SUPER_ADMIN"]);
@@ -262,8 +263,9 @@ describe.skipIf(!enabled)("internal forms (test database)", { timeout: 120_000 }
       { key: "receipt", label: "Receipt", type: "FILE_UPLOAD", required: true, config: { role: "voucher_receipt", maxFiles: 1, kinds: ["photo", "pdf"] } },
     ])]);
     await ok("a", "hr", `SELECT app_form_publish($1::uuid)`, [voucher]);
-    expect((await as("a", "emp", `SELECT app_iform_start_own($1, $2, NULL)::text`, [voucher, w.a.outlet])).error).toMatch(/form_voucher_not_available/);
-    expect((await as("a", "hr", `SELECT app_iform_assign($1, $2, $3, NULL, NULL)::text`, [voucher, w.a.e.emp, w.a.outlet])).error).toMatch(/form_voucher_not_available/);
+    // Step 3 opened vouchers to staff (tests/db/vouchers.test.ts); they are still never assigned: staff start them.
+    expect((await as("a", "emp", `SELECT app_iform_start_own($1, $2, NULL)::text`, [voucher, w.a.outlet])).error).toBeUndefined();
+    expect((await as("a", "hr", `SELECT app_iform_assign($1, $2, $3, NULL, NULL)::text`, [voucher, w.a.e.emp, w.a.outlet])).error).toMatch(/form_not_assignable/);
     const draftOnly = (await ok("a", "hr", `SELECT app_form_create_template('Not yet', NULL, 'INTERNAL', 'OUTLET_AUDIT', 'HR_ASSIGNS', 'OUTLET', 'HR_REVIEW')::text AS id`))[0]!.id as string;
     expect((await as("a", "hr", `SELECT app_iform_assign($1, $2, $3, NULL, NULL)::text`, [draftOnly, w.a.e.emp, w.a.outlet])).error).toMatch(/form_not_published/);
     const recruitment = (await raw.query(`INSERT INTO form_templates (id, organization_id, title, purpose, family, status, created_by_id, updated_at)

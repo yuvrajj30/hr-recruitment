@@ -18,6 +18,8 @@ export type NotificationView = {
 export function notificationHref(n: { type: string; taskId: string | null; internalSubmissionId: string | null }): string | null {
   if (n.taskId) return `/tasks/${n.taskId}`;
   if (n.type === "IFORM_SUBMITTED" && n.internalSubmissionId) return `/forms/submissions/${n.internalSubmissionId}`;
+  if (n.type === "VOUCHER_SUBMITTED" && n.internalSubmissionId) return `/vouchers/${n.internalSubmissionId}`;
+  if (n.type.startsWith("VOUCHER_") && n.internalSubmissionId) return `/forms/inbox/${n.internalSubmissionId}`;
   if (n.type.startsWith("IFORM_")) return n.internalSubmissionId ? `/forms/inbox/${n.internalSubmissionId}` : "/forms/inbox";
   return null;
 }

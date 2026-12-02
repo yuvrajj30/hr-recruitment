@@ -60,6 +60,10 @@ describe("the three roles", () => {
     for (const key of ROLE_KEYS) expect(has(key, "self:task"), key).toBe(true);
     for (const key of ROLE_KEYS) expect(has(key, "self:form"), key).toBe(true);
     expect(has("EMPLOYEE", "form:review")).toBe(false);
+    for (const k of ["voucher:approve", "voucher:pay"] as const) {
+      expect(has("HR_MANAGER", k), k).toBe(true);
+      expect(has("EMPLOYEE", k), k).toBe(false);
+    }
   });
 
   it("never invite anyone straight in as a Super Admin", () => {

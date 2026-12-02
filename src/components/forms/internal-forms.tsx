@@ -238,7 +238,7 @@ export function StartOwnForm({ templateId, title, outlets }: { templateId: strin
     <form action={action} className="flex flex-wrap items-end gap-3">
       <input type="hidden" name="templateId" value={templateId} />
       {outlets && (
-        <SelectField label={`Outlet for “${title}”`} name="outlet" required defaultValue="">
+        <SelectField label={`Outlet for “${title}”`} name="outlet" required defaultValue={outlets.length === 1 ? outlets[0]!.id : ""}>
           <option value="">Choose…</option>
           {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </SelectField>

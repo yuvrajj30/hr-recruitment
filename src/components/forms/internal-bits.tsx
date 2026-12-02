@@ -3,12 +3,14 @@ import { Badge } from "@/components/ui/badge";
 import type { FieldDef } from "@/lib/forms/fields";
 import type { EventView, FileView } from "@/lib/forms/internal";
 import { ASSIGNMENT_LABELS, type AssignmentStatus, STATUS_LABELS, type SubmissionStatus } from "@/lib/forms/internal-rules";
+import { formatRupees } from "@/lib/forms/voucher-rules";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
 // Display pieces for the internal forms screens (server components; plain values only).
 
 const SUBMISSION_TONES: Record<SubmissionStatus, "neutral" | "accent" | "success" | "warning" | "danger"> = {
   DRAFT: "neutral", SUBMITTED: "accent", CHANGES_REQUESTED: "warning", REVIEWED: "success", CANCELLED: "danger",
+  PENDING_APPROVAL: "accent", APPROVED: "success", REJECTED: "danger", PAID: "success",
 };
 export function SubmissionBadge({ status }: { status: SubmissionStatus }) {
   return <Badge tone={SUBMISSION_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
@@ -34,7 +36,7 @@ function answerText(f: FieldDef, v: unknown): string | null {
     case "RATING":
       return `${String(v)} of ${f.config.scale ?? 5}`;
     case "AMOUNT":
-      return `₹${String(v)}`;
+      return typeof v === "string" ? formatRupees(v) : String(v);
     default:
       return typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v);
   }
@@ -81,6 +83,7 @@ export function AnswersView({ fields, answers, files }: { fields: FieldDef[]; an
 const EVENT_LABELS: Record<string, string> = {
   ASSIGNED: "Assigned", SUBMITTED: "Submitted", CHANGES_REQUESTED: "Changes requested", REVIEWED: "Reviewed", CANCELLED: "Cancelled",
   REASSIGNED: "Reassigned", FILLER_UNAVAILABLE: "Needs a new person",
+  APPROVED: "Approved", REJECTED: "Rejected", PAID: "Paid", PAYMENT_CORRECTED: "Payment record corrected",
 };
 export function EventsList({ events, tz }: { events: EventView[]; tz: string }) {
   if (events.length === 0) return <p className="text-[13px] text-fg-muted">Nothing yet.</p>;

@@ -52,6 +52,9 @@ const DEFINER_FUNCTIONS: Record<string, boolean> = {
   app_iform_remove_file: true, app_iform_submit: true,
   app_iform_review: true, app_iform_request_changes: true, app_iform_cancel: true, app_iform_cancel_assignment: true, app_iform_reassign: true,
   app_iform_housekeeping: false,
+  // vouchers (20261130000300_vouchers_functions): the only way to raise for others, decide and pay vouchers
+  app_voucher_raise_for: true, app_voucher_approve: true, app_voucher_reject: true, app_voucher_request_changes: true, app_voucher_mark_paid: true,
+  app_voucher_correct_payment: true, app_voucher_waiting_for_approver: true,
   // internal only
   app_remove_candidate_core: false, guard_application_candidate_removed: false, guard_employee_manager: false, record_employee_assignment: false, guard_employee_status: false, close_employee_assignment: false, app_candidate_profile_internal: false, app_password_matches: false, app_invitation_sender_ok: false, org_active_super_admins: false,
   guard_last_super_admin: false, guard_owner_is_super_admin: false, guard_session_changes: false, check_application_document_owner: false,

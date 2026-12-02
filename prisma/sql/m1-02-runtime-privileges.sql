@@ -30,6 +30,8 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "form_templates", "form_fields"
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "internal_form_assignments", "internal_form_submissions", "internal_form_revisions",
   "internal_form_files", "internal_form_events" FROM hr_runtime;
 REVOKE ALL ON TABLE "form_counters" FROM hr_runtime;
+-- Form Builder step 3 (migration 20261130000200_vouchers_tables): voucher approvals and payments are READ-ONLY for the app.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "voucher_approvals", "voucher_payments" FROM hr_runtime;
 
 -- Tables created by FUTURE migrations (run by hr_app) automatically get the normal
 -- read/write rights. Any future append-only table needs its own REVOKE line like the above.

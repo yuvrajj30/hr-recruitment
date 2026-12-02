@@ -215,7 +215,7 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
     expect(await publish(voucher)).toBe(1);
   });
 
-  it("keeps each organisation to its own forms, and Employees out entirely (Review Focus 5)", async () => {
+  it("keeps each organisation to its own forms, and Employees out of the builder (Review Focus 5)", async () => {
     const id = await create();
     await save(id, FIELDS);
     await publish(id);
@@ -226,10 +226,14 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
       expect(await refusal(call("emp", sql, id)), sql).toMatch(/not allowed/);
     }
     expect(await refusal(create("emp"))).toMatch(/not allowed/);
-    // An Employee reads nothing; the other organisation's HR does not see this form; the Super Admin of the same one does.
-    for (const t of ["form_templates", "form_fields", "form_template_versions"]) {
-      expect((await call<{ n: number }>("emp", `SELECT count(*)::int AS n FROM ${t}`))[0]!.n, t).toBe(0);
-    }
+    // An Employee reads none of the builder: no working copy, and of the forms only the published ones staff start
+    // themselves (and their current version), so they can start one (steps 2 and 3: fillers_read). The other
+    // organisation's HR does not see this form; the Super Admin of the same one does.
+    expect((await call<{ n: number }>("emp", `SELECT count(*)::int AS n FROM form_fields`))[0]!.n).toBe(0);
+    expect((await call<{ n: number }>("emp", `SELECT count(*)::int AS n FROM form_templates WHERE id = $1::uuid`, id))[0]!.n).toBe(0); // HR assigns it
+    expect((await call<{ n: number }>("emp", `SELECT count(*)::int AS n FROM form_templates WHERE NOT (status = 'PUBLISHED' AND starter = 'STAFF_STARTS')`))[0]!.n).toBe(0);
+    expect((await call<{ n: number }>("emp", `SELECT count(*)::int AS n FROM form_template_versions v
+      WHERE NOT EXISTS (SELECT 1 FROM form_templates t WHERE t.current_version_id = v.id)`))[0]!.n).toBe(0);
     expect((await call<{ n: number }>("hrB", `SELECT count(*)::int AS n FROM form_templates WHERE id = $1::uuid`, id))[0]!.n).toBe(0);
     expect((await call<{ n: number }>("hrB", `SELECT count(*)::int AS n FROM form_template_versions WHERE template_id = $1::uuid`, id))[0]!.n).toBe(0);
     expect((await call<{ n: number }>("sa", `SELECT count(*)::int AS n FROM form_template_versions WHERE template_id = $1::uuid`, id))[0]!.n).toBe(1);

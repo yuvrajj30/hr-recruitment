@@ -230,6 +230,11 @@ enum NotificationType {
   IFORM_SUBMITTED
   IFORM_CHANGES_REQUESTED
   IFORM_REVIEWED
+  VOUCHER_SUBMITTED
+  VOUCHER_APPROVED
+  VOUCHER_REJECTED
+  VOUCHER_CHANGES_REQUESTED
+  VOUCHER_PAID
 }
 
 // Form Builder step 2 (internal forms: audits, supervision checks, general forms), migration 20261129000000.
@@ -246,6 +251,10 @@ enum InternalSubmissionStatus {
   CHANGES_REQUESTED
   REVIEWED
   CANCELLED
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PAID
 }
 
 enum InternalEventKind {
@@ -256,6 +265,16 @@ enum InternalEventKind {
   CANCELLED
   REASSIGNED
   FILLER_UNAVAILABLE
+  APPROVED
+  REJECTED
+  PAID
+  PAYMENT_CORRECTED
+}
+
+// Form Builder step 3: a voucher payment record (append-only), migration 20261130000000.
+enum VoucherPaymentKind {
+  PAID
+  CORRECTION
 }
 
 enum NotificationChannel {
@@ -445,6 +464,8 @@ model User {
   iformRevisions            InternalFormRevision[]        @relation("IFormRevisionSubmittedBy")
   iformFiles                InternalFormFile[]            @relation("IFormFileUploadedBy")
   iformEvents               InternalFormEvent[]           @relation("IFormEventActor")
+  voucherApprovals          VoucherApproval[]             @relation("VoucherApprover")
+  voucherPayments           VoucherPayment[]              @relation("VoucherPaymentRecordedBy")
 
   @@map("users")
 }
@@ -1191,20 +1212,22 @@ model InternalFormSubmission {
   createdAt           DateTime                 @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime                 @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
 
-  organization    Organization            @relation(fields: [organizationId], references: [id])
-  template        FormTemplate            @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_template_fkey")
-  version         FormTemplateVersion     @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_version_fkey")
-  assignment      InternalFormAssignment? @relation(fields: [organizationId, assignmentId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_assignment_fkey")
-  requester       Employee?               @relation("IFormRequester", fields: [organizationId, requesterEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_requester_fkey")
-  subjectOutlet   Outlet?                 @relation("IFormSubmissionOutlet", fields: [organizationId, subjectOutletId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_outlet_fkey")
-  subjectEmployee Employee?               @relation("IFormSubmissionSubject", fields: [organizationId, subjectEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_subject_fkey")
-  raisedBy        User?                   @relation("IFormRaisedBy", fields: [raisedByUserId], references: [id], map: "internal_form_submissions_raised_by_fkey")
-  requesterUser   User?                   @relation("IFormRequesterUser", fields: [requesterUserId], references: [id], map: "internal_form_submissions_requester_user_fkey")
-  reviewedBy      User?                   @relation("IFormReviewedBy", fields: [reviewedByUserId], references: [id], map: "internal_form_submissions_reviewed_by_fkey")
-  revisions       InternalFormRevision[]
-  files           InternalFormFile[]
-  events          InternalFormEvent[]
-  notifications   Notification[]
+  organization     Organization            @relation(fields: [organizationId], references: [id])
+  template         FormTemplate            @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_template_fkey")
+  version          FormTemplateVersion     @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_version_fkey")
+  assignment       InternalFormAssignment? @relation(fields: [organizationId, assignmentId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_assignment_fkey")
+  requester        Employee?               @relation("IFormRequester", fields: [organizationId, requesterEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_requester_fkey")
+  subjectOutlet    Outlet?                 @relation("IFormSubmissionOutlet", fields: [organizationId, subjectOutletId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_outlet_fkey")
+  subjectEmployee  Employee?               @relation("IFormSubmissionSubject", fields: [organizationId, subjectEmployeeId], references: [organizationId, id], onUpdate: NoAction, map: "internal_form_submissions_subject_fkey")
+  raisedBy         User?                   @relation("IFormRaisedBy", fields: [raisedByUserId], references: [id], map: "internal_form_submissions_raised_by_fkey")
+  requesterUser    User?                   @relation("IFormRequesterUser", fields: [requesterUserId], references: [id], map: "internal_form_submissions_requester_user_fkey")
+  reviewedBy       User?                   @relation("IFormReviewedBy", fields: [reviewedByUserId], references: [id], map: "internal_form_submissions_reviewed_by_fkey")
+  revisions        InternalFormRevision[]
+  files            InternalFormFile[]
+  events           InternalFormEvent[]
+  notifications    Notification[]
+  voucherApprovals VoucherApproval[]
+  voucherPayments  VoucherPayment[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, purpose, number])
@@ -1215,12 +1238,15 @@ model InternalFormSubmission {
 
 // Append-only (trigger internal_form_revisions_append_only).
 model InternalFormRevision {
-  organizationId    String   @map("organization_id") @db.Uuid
-  submissionId      String   @map("submission_id") @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  submissionId      String    @map("submission_id") @db.Uuid
   revision          Int
   answers           Json
-  submittedByUserId String?  @map("submitted_by_user_id") @db.Uuid
-  submittedAt       DateTime @default(dbgenerated("clock_timestamp()")) @map("submitted_at") @db.Timestamptz(6)
+  submittedByUserId String?   @map("submitted_by_user_id") @db.Uuid
+  submittedAt       DateTime  @default(dbgenerated("clock_timestamp()")) @map("submitted_at") @db.Timestamptz(6)
+  // Vouchers only: the amount and date spent from this revision's answers (trigger check_voucher_revision).
+  amount            Decimal?  @db.Decimal(10, 2)
+  spentOn           DateTime? @map("spent_on") @db.Date
 
   submission  InternalFormSubmission @relation(fields: [organizationId, submissionId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_revisions_submission_fkey")
   submittedBy User?                  @relation("IFormRevisionSubmittedBy", fields: [submittedByUserId], references: [id], map: "internal_form_revisions_submitted_by_fkey")
@@ -1282,6 +1308,42 @@ model FormCounter {
 
   @@id([organizationId, purpose, year])
   @@map("form_counters")
+}
+
+// Form Builder step 3: vouchers (migration 20261130000200_vouchers_tables). Append-only (trigger
+// block_internal_form_changes); written only by the app_voucher_* functions.
+model VoucherApproval {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  submissionId   String   @map("submission_id") @db.Uuid
+  revision       Int
+  approverUserId String?  @map("approver_user_id") @db.Uuid
+  step           Int      @default(1) @db.SmallInt
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  submission InternalFormSubmission @relation(fields: [organizationId, submissionId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "voucher_approvals_submission_fkey")
+  approver   User?                  @relation("VoucherApprover", fields: [approverUserId], references: [id], map: "voucher_approvals_approver_fkey")
+
+  @@unique([submissionId, revision, approverUserId])
+  @@map("voucher_approvals")
+}
+
+model VoucherPayment {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String             @map("organization_id") @db.Uuid
+  submissionId     String             @map("submission_id") @db.Uuid
+  kind             VoucherPaymentKind
+  paidOn           DateTime           @map("paid_on") @db.Date
+  reference        String
+  note             String?
+  recordedByUserId String?            @map("recorded_by_user_id") @db.Uuid
+  createdAt        DateTime           @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  submission InternalFormSubmission @relation(fields: [organizationId, submissionId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "voucher_payments_submission_fkey")
+  recordedBy User?                  @relation("VoucherPaymentRecordedBy", fields: [recordedByUserId], references: [id], map: "voucher_payments_recorded_by_fkey")
+
+  @@index([submissionId])
+  @@map("voucher_payments")
 }
 
 model FormField {

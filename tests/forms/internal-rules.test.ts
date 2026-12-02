@@ -57,6 +57,8 @@ describe("subjects", () => {
     expect(subjectAllowed("SUPERVISION_CHECK", "OUTLET_AND_EMPLOYEE")).toBe(true);
     expect(subjectAllowed("SUPERVISION_CHECK", "OUTLET")).toBe(false);
     for (const s of ["OUTLET", "EMPLOYEE", "OUTLET_AND_EMPLOYEE", "NONE"] as const) expect(subjectAllowed("GENERAL", s), s).toBe(true);
+    expect(subjectAllowed("VOUCHER", "OUTLET")).toBe(true);
+    expect(subjectAllowed("VOUCHER", "NONE")).toBe(false);
   });
 });
 

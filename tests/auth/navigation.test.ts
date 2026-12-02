@@ -6,25 +6,27 @@ import { buildNavigation, isActivePath, NAV_ITEMS } from "@/lib/navigation";
 const perms = (...keys: string[]) => new Set(keys);
 
 describe("navigation", () => {
-  it("lists all 17 modules in the agreed order", () => {
+  it("lists all 18 modules in the agreed order", () => {
     expect(NAV_ITEMS.map((i) => i.label)).toEqual([
       "Dashboard", "Employees", "Recruitment", "Interviews", "Attendance", "Leave Management", "Tasks", "Onboarding",
-      "Performance", "My forms", "Form Builder", "Form records", "Reports and Analytics", "Announcements", "Organisation Settings",
+      "Performance", "My forms", "Form Builder", "Form records", "Vouchers", "Reports and Analytics", "Announcements", "Organisation Settings",
       "User and Role Management", "Integrations",
     ]);
   });
-  it("shows only released modules: today the dashboard, employees, recruitment, interviews, attendance, leave, tasks, my forms, forms, form records, reports and user management, even for someone with every permission", () => {
+  it("shows only released modules: today the dashboard, employees, recruitment, interviews, attendance, leave, tasks, my forms, forms, form records, vouchers, reports and user management, even for someone with every permission", () => {
     const everything = perms(...NAV_ITEMS.flatMap((i) => (i.requiresAny === "everyone" ? [] : [...i.requiresAny])));
-    expect(buildNavigation(everything).map((i) => i.key)).toEqual(["dashboard", "employees", "recruitment", "interviews", "attendance", "leave", "tasks", "myforms", "forms", "formrecords", "reports", "users"]);
+    expect(buildNavigation(everything).map((i) => i.key)).toEqual(["dashboard", "employees", "recruitment", "interviews", "attendance", "leave", "tasks", "myforms", "forms", "formrecords", "vouchers", "reports", "users"]);
     expect(buildNavigation(perms()).map((i) => i.key)).toEqual(["dashboard"]);
   });
   it("shows recruitment to people who can read jobs or applications, and to nobody else", () => {
     expect(buildNavigation(perms("job:read")).map((i) => i.key)).toEqual(["dashboard", "recruitment"]);
     expect(buildNavigation(perms("application:read")).map((i) => i.key)).toEqual(["dashboard", "recruitment"]);
     expect(buildNavigation(new Set(ROLE_PERMISSIONS.EMPLOYEE)).map((i) => i.key)).toEqual(["dashboard", "attendance", "leave", "tasks", "myforms"]);
-    expect(buildNavigation(new Set(ROLE_PERMISSIONS.HR_MANAGER)).map((i) => i.key)).toEqual(["dashboard", "employees", "recruitment", "interviews", "attendance", "leave", "tasks", "myforms", "forms", "formrecords", "reports", "users"]);
+    expect(buildNavigation(new Set(ROLE_PERMISSIONS.HR_MANAGER)).map((i) => i.key)).toEqual(["dashboard", "employees", "recruitment", "interviews", "attendance", "leave", "tasks", "myforms", "forms", "formrecords", "vouchers", "reports", "users"]);
     expect(buildNavigation(perms("self:form")).map((i) => i.key)).toEqual(["dashboard", "myforms"]);
     expect(buildNavigation(perms("form:review")).map((i) => i.key)).toEqual(["dashboard", "formrecords"]);
+    expect(buildNavigation(perms("voucher:pay")).map((i) => i.key)).toEqual(["dashboard", "vouchers"]);
+    expect(buildNavigation(perms("voucher:approve")).map((i) => i.key)).toEqual(["dashboard", "vouchers"]);
     expect(buildNavigation(perms("form:read")).map((i) => i.key)).toEqual(["dashboard", "forms"]);
     expect(buildNavigation(perms("report:read")).map((i) => i.key)).toEqual(["dashboard", "reports"]);
     expect(buildNavigation(perms("employee:read")).map((i) => i.key)).toEqual(["dashboard", "employees"]);

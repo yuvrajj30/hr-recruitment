@@ -231,7 +231,7 @@ export async function myForms(rawDb: Db, ctx: AuthContext): Promise<MyForms> {
       select: { id: true, number: true, status: true, subjectLabel: true, updatedAt: true, assignmentId: true, template: { select: { title: true } } },
     }),
     db.formTemplate.findMany({
-      where: { organizationId, family: "INTERNAL", status: "PUBLISHED", starter: "STAFF_STARTS", purpose: { not: "VOUCHER" } },
+      where: { organizationId, family: "INTERNAL", status: "PUBLISHED", starter: "STAFF_STARTS" }, // vouchers included (step 3)
       orderBy: { title: "asc" }, select: { id: true, title: true, purpose: true, subject: true },
     }),
     // The outlets this person may see (their own), for forms they start about an outlet.
@@ -269,7 +269,8 @@ export async function internalRecords(rawDb: Db, ctx: AuthContext,
   const outletId = filter.outletId && isUuid(filter.outletId) ? filter.outletId : undefined;
   const [records, open] = await Promise.all([
     db.internalFormSubmission.findMany({
-      where: { organizationId, purpose: filter.purpose, status: filter.status ?? { not: "DRAFT" }, subjectOutletId: outletId },
+      // Vouchers have their own screen (/vouchers).
+      where: { organizationId, purpose: filter.purpose ?? { not: "VOUCHER" }, status: filter.status ?? { not: "DRAFT" }, subjectOutletId: outletId },
       orderBy: { updatedAt: "desc" }, take: 500,
       select: {
         id: true, number: true, purpose: true, status: true, subjectLabel: true, updatedAt: true, currentRevision: true,

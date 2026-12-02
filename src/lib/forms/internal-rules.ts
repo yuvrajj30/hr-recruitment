@@ -3,15 +3,20 @@
 // Design: docs/superpowers/specs/2026-11-28-form-builder-design.md sections 6.1-6.3.
 import type { InternalPurpose, Review, Subject } from "./fields";
 
-export const SUBMISSION_STATUSES = ["DRAFT", "SUBMITTED", "CHANGES_REQUESTED", "REVIEWED", "CANCELLED"] as const;
+export const SUBMISSION_STATUSES = [
+  "DRAFT", "SUBMITTED", "CHANGES_REQUESTED", "REVIEWED", "CANCELLED", "PENDING_APPROVAL", "APPROVED", "REJECTED", "PAID",
+] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
 export const ASSIGNMENT_STATUSES = ["OPEN", "SUBMITTED", "CANCELLED", "FILLER_UNAVAILABLE"] as const;
 export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
-export type FormAction = "submit" | "review" | "request_changes" | "cancel";
+export type FormAction = "submit" | "review" | "request_changes" | "cancel" | "approve" | "reject" | "mark_paid";
 
 export const STATUS_LABELS: Record<SubmissionStatus, string> = {
   DRAFT: "Draft", SUBMITTED: "Submitted", CHANGES_REQUESTED: "Changes requested", REVIEWED: "Reviewed", CANCELLED: "Cancelled",
+  PENDING_APPROVAL: "Waiting for approval", APPROVED: "Approved", REJECTED: "Rejected", PAID: "Paid",
 };
+const FINAL: readonly SubmissionStatus[] = ["REVIEWED", "CANCELLED", "REJECTED", "PAID"];
+export const isFinal = (status: SubmissionStatus): boolean => FINAL.includes(status);
 export const ASSIGNMENT_LABELS: Record<AssignmentStatus, string> = {
   OPEN: "Open", SUBMITTED: "Submitted", CANCELLED: "Cancelled", FILLER_UNAVAILABLE: "Needs a new person",
 };
@@ -23,9 +28,19 @@ export function formNumber(purpose: InternalPurpose, year: number, n: number): s
   return `${NUMBER_PREFIX[purpose]}-${year}-${String(n).padStart(4, "0")}`;
 }
 
-// The next status, or null when the move is not in the lifecycle (design 6.3; vouchers come in step 3). A form without a
-// review is final once submitted.
+// The next status, or null when the move is not in the lifecycle (design 6.3). A form without a review is final once
+// submitted; a voucher (review APPROVAL) is approved, rejected or sent back, then paid.
 export function nextStatus(review: Review, from: SubmissionStatus, action: FormAction): SubmissionStatus | null {
+  if (review === "APPROVAL") {
+    if (action === "submit") return from === "DRAFT" || from === "CHANGES_REQUESTED" ? "PENDING_APPROVAL" : null;
+    if (action === "approve") return from === "PENDING_APPROVAL" ? "APPROVED" : null;
+    if (action === "reject") return from === "PENDING_APPROVAL" ? "REJECTED" : null;
+    if (action === "request_changes") return from === "PENDING_APPROVAL" ? "CHANGES_REQUESTED" : null;
+    if (action === "mark_paid") return from === "APPROVED" ? "PAID" : null;
+    if (action === "cancel") return ["DRAFT", "PENDING_APPROVAL", "CHANGES_REQUESTED", "APPROVED"].includes(from) ? "CANCELLED" : null;
+    return null;
+  }
+  if (action === "approve" || action === "reject" || action === "mark_paid") return null;
   if (action === "submit") return from === "DRAFT" || (from === "CHANGES_REQUESTED" && review === "HR_REVIEW") ? "SUBMITTED" : null;
   if (review !== "HR_REVIEW") return action === "cancel" && from === "DRAFT" ? "CANCELLED" : null;
   if (action === "review") return from === "SUBMITTED" ? "REVIEWED" : null;
@@ -43,6 +58,7 @@ export function canAct(status: SubmissionStatus, role: "filler" | "hr", action: 
   }
   if (action === "submit") return false;
   if (action === "cancel") return status === "DRAFT" || status === "SUBMITTED" || status === "CHANGES_REQUESTED";
+  if (action !== "review" && action !== "request_changes") return false; // voucher decisions: see voucher-rules.ts
   return status === "SUBMITTED";
 }
 
@@ -51,5 +67,6 @@ export function canAct(status: SubmissionStatus, role: "filler" | "hr", action: 
 export function subjectAllowed(purpose: InternalPurpose, subject: Subject): boolean {
   if (purpose === "OUTLET_AUDIT") return subject === "OUTLET";
   if (purpose === "SUPERVISION_CHECK") return subject === "EMPLOYEE" || subject === "OUTLET_AND_EMPLOYEE";
+  if (purpose === "VOUCHER") return subject === "OUTLET"; // the requester is the employee; the outlet is chosen (step 3)
   return true;
 }
