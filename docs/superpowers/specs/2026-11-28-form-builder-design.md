@@ -423,7 +423,7 @@ Cancel: the requester or filler while DRAFT / PENDING / CHANGES_REQUESTED; HR (f
   2. the requester's linked user;
   3. the person whose employee row is the requester;
   4. a previous approver of the same revision (second step only);
-  5. for marking paid, by default, also the approver (D3).
+  5. *(dropped)* The approver is **not** refused when marking paid: the owner decided on 4 Dec 2026 that the approver may also pay (D3). Rules 1 to 3 still stop anyone paying a voucher they raised or that is theirs.
 
   An unknown identity counts as "refuse". **There is no "only approver" exception for money** (D2).
 - **Concurrency.** The row is locked FOR UPDATE, then the status and `expected_revision` are checked. A double click or two approvers at once give one decision.
