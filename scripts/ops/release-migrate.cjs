@@ -1,5 +1,5 @@
-// Applies the pending release migration (maintenance identity, audit fix) to the REAL database (hr_recruitment),
-// with guards, then checks the result.
+// Applies the pending release migrations (Form Builder, Milestone 6 steps 1 to 3b: shared builder, audits and checks,
+// vouchers, sign-off vouchers) to the REAL database (hr_recruitment), with guards, then checks the result.
 //   node scripts/ops/release-migrate.cjs
 // Refuses (and changes nothing) unless:
 //   - the pending migrations are exactly the expected ones (same list as release-preflight.cjs);
@@ -20,12 +20,34 @@ const { Client } = req("pg");
 const stop = (m) => { console.error("STOPPED (nothing changed): " + m); process.exit(2); };
 
 const EXPECTED_PENDING = [
-  "20261127000000_maintenance_identity",
+  "20261128000000_form_builder_enums",
+  "20261128000100_form_builder_definitions",
+  "20261128000200_form_builder_family_guard",
+  "20261128000300_form_submit_gate",
+  "20261128000400_form_number_range",
+  "20261129000000_internal_forms_enums",
+  "20261129000100_internal_forms_permissions",
+  "20261129000200_internal_forms_tables",
+  "20261129000300_internal_forms_functions",
+  "20261129000400_internal_forms_review",
+  "20261129000500_internal_forms_filler_reads",
+  "20261129000600_internal_forms_review_fixes",
+  "20261130000000_vouchers_enums",
+  "20261130000100_vouchers_permissions",
+  "20261130000200_vouchers_tables",
+  "20261130000300_vouchers_functions",
+  "20261130000400_vouchers_filler_reads",
+  "20261203000000_voucher_sign_off",
+  "20261203000100_voucher_mode_lock",
 ];
 
-// The seven housekeeping functions that from now on only the scheduled job's account (hr_maintenance) may run.
+// The housekeeping functions only the scheduled job's account (hr_maintenance) may run: the seven from before, plus
+// the internal forms step this release adds.
 const JOB_FUNCTIONS = ["app_remove_due_candidates", "app_pending_file_removals", "app_confirm_file_removed", "app_remove_old_attendance_device_data",
-  "app_generate_standard_shifts", "app_leave_housekeeping", "app_task_housekeeping"];
+  "app_generate_standard_shifts", "app_leave_housekeeping", "app_task_housekeeping", "app_iform_housekeeping"];
+// The Form Builder tables the release creates (form_templates and form_fields already exist and gain columns/checks).
+const FORM_TABLES = ["form_template_versions", "internal_form_assignments", "internal_form_submissions", "internal_form_revisions",
+  "internal_form_files", "internal_form_events", "form_counters", "voucher_approvals", "voucher_payments"];
 
 if (process.env.MIGRATION_DATABASE_URL) stop("MIGRATION_DATABASE_URL is set in this shell; open a new terminal");
 req("dotenv").config({ path: ".env", quiet: true });
@@ -90,16 +112,29 @@ const line = (ok, text) => { if (!ok) bad++; console.log((ok ? "PASS  " : "FAIL 
     const extra = (await pq(`SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
         AND has_function_privilege('hr_maintenance', p.oid, 'EXECUTE') AND NOT has_function_privilege('public', p.oid, 'EXECUTE') ORDER BY 1`)).map((x) => x.proname);
     line(JSON.stringify(extra) === JSON.stringify([...JOB_FUNCTIONS].sort()), `hr_maintenance may run nothing else${JSON.stringify(extra) === JSON.stringify([...JOB_FUNCTIONS].sort()) ? "" : ": " + extra.join(", ")}`);
+    // Form Builder: every new table has row-level security, the web app's account cannot write to any form table
+    // directly (only through the app_* functions), and the size and number limits match the app's.
+    const rls = await pq(`SELECT c.relname, c.relrowsecurity AS on FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY($1)`, [FORM_TABLES]);
+    const rlsOn = rls.filter((r) => r.on).length;
+    line(rls.length === FORM_TABLES.length && rlsOn === FORM_TABLES.length, `${rlsOn}/${FORM_TABLES.length} new form tables exist with row-level security on`);
+    const writable = (await pq(`SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY($1)
+        AND (has_table_privilege('hr_runtime', c.oid, 'INSERT') OR has_table_privilege('hr_runtime', c.oid, 'UPDATE') OR has_table_privilege('hr_runtime', c.oid, 'DELETE'))`,
+      [[...FORM_TABLES, "form_templates", "form_fields"]])).map((x) => x.relname);
+    line(writable.length === 0, `the web app's account cannot write form tables directly${writable.length ? ": " + writable.join(", ") : ""}`);
+    const pub = (await pq(`SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND (p.proname LIKE 'app_form%' OR p.proname LIKE 'app_iform%' OR p.proname LIKE 'app_voucher%')
+        AND has_function_privilege('public', p.oid, 'EXECUTE')`)).map((x) => x.proname);
+    line(pub.length === 0, `no form or voucher function is open to PUBLIC${pub.length ? ": " + pub.join(", ") : ""}`);
+    const [lim] = await pq(`SELECT form_json_max() AS j, form_number_abs_max()::text AS n`);
+    line(Number(lim.j) === 1500000 && Number(lim.n) === 1e15, `form limits match the app (${lim.j} bytes, |number| <= ${lim.n})`);
+    const [np] = await pq(`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'internal_form_submissions' AND column_name = 'needs_payment'`);
+    line(np.n === 1, "vouchers record whether they need payment (sign-off vouchers)");
     await p.query(`SELECT set_config('app.mode', 'maintenance', true)`);
     const [m] = await pq(`SELECT app_mode() AS m`);
-    line(m.m === "refused", `maintenance mode set by another account is refused (owner session sees "${m.m}")`);
-    await p.query(`SELECT set_config('app.mode', 'staff', true)`);
-    const [s2] = await pq(`SELECT app_mode() AS m`);
-    line(s2.m === "staff", "the web app's own modes are unchanged");
+    line(m.m === "refused", `maintenance mode set by another account is still refused (owner session sees "${m.m}")`);
   } finally {
     await p.query("ROLLBACK").catch(() => {});
     await p.end();
   }
-  console.log(bad ? `\n${bad} POST-CHECK(S) FAILED` : "\nMigration applied and all post-checks passed. Next: run the daily job once (npm run privacy:retention).");
+  console.log(bad ? `\n${bad} POST-CHECK(S) FAILED` : "\nMigrations applied and all post-checks passed. Next: run the daily job once (npm run privacy:retention); it now includes the forms step.");
   process.exitCode = bad ? 1 : 0;
 })().catch((e) => { console.error("FAILED: " + String(e.message).replace(/postgres(ql)?:\/\/\S+/g, "<url>")); process.exit(1); });
