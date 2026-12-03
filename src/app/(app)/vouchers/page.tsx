@@ -40,15 +40,15 @@ async function VouchersContent() {
   const q = await voucherQueue(getAuthRuntime().db, auth);
   return (
     <div className="space-y-6">
-      <PageHeader title="Vouchers" description="Expense claims to approve and to pay. Nobody approves or pays their own."
+      <PageHeader title="Vouchers" description="Vouchers to approve and pay, or to sign off. Nobody decides or pays their own."
         actions={auth.permissions.has("form:review") && (
           <Button asChild variant="secondary">
             <Link href="/vouchers/new"><Plus aria-hidden />Raise for someone</Link>
           </Button>
         )} />
-      <Section title="Waiting for approval" description="Open one to see the receipt and decide." items={q.waiting} empty="Nothing is waiting for approval." />
+      <Section title="Waiting for approval or sign-off" description="Open one to see what was sent and decide." items={q.waiting} empty="Nothing is waiting." />
       <Section title="Approved, to pay" description="Record the payment once the money has gone out." items={q.toPay} empty="Nothing to pay." />
-      <Section title="Done" description="Paid, rejected and cancelled vouchers (latest 100)." items={q.done} empty="No finished vouchers yet." />
+      <Section title="Done" description="Paid, signed off, rejected and cancelled vouchers (latest 100)." items={q.done} empty="No finished vouchers yet." />
     </div>
   );
 }
@@ -75,7 +75,7 @@ function Section({ title, description, items, empty }: { title: string; descript
                 </div>
                 <div className="flex items-center gap-2">
                   {v.needsAnotherApprover && <Badge tone="warning">Needs another approver</Badge>}
-                  <SubmissionBadge status={v.status} />
+                  <SubmissionBadge status={v.status} needsPayment={v.needsPayment} />
                 </div>
               </Link>
             </li>

@@ -17,7 +17,7 @@ const invalidFields = (errors: Record<string, string>, values: Record<string, st
   message: "Check the highlighted fields.", fieldErrors: errors, values,
 });
 
-const DETAIL_KEYS = ["title", "description", "purpose", "starter", "subject", "review"] as const;
+const DETAIL_KEYS = ["title", "description", "purpose", "starter", "subject", "review", "needsPayment"] as const;
 function detailValues(formData: FormData): Record<string, string> {
   const values: Record<string, string> = {};
   for (const k of DETAIL_KEYS) values[k] = singleString(formData, k) ?? "";

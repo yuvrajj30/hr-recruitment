@@ -62,6 +62,17 @@ describe("publishing", () => {
     // Voucher roles mean nothing outside a voucher form, so they are refused there.
     expect(publishProblems([voucher[0]!], "GENERAL", {})).not.toEqual([]);
   });
+
+  it("sign-off voucher forms need only a required description (step 3b)", () => {
+    const what = f({ key: "what", type: "SHORT_TEXT", required: true, config: { role: "voucher_description" } });
+    const value = f({ key: "amount", type: "AMOUNT", required: false, config: { role: "voucher_amount" } });
+    expect(publishProblems([what, value], "VOUCHER", {}, "SIGN_OFF")).toEqual([]);
+    expect(publishProblems([value], "VOUCHER", {}, "SIGN_OFF")).not.toEqual([]);
+    expect(publishProblems([{ ...what, required: false }], "VOUCHER", {}, "SIGN_OFF")).not.toEqual([]);
+    expect(publishProblems([what, value, f({ key: "amount2", type: "AMOUNT", required: false })], "VOUCHER", {}, "SIGN_OFF")).not.toEqual([]);
+    expect(publishProblems([what, { ...value, type: "NUMBER" as const }], "VOUCHER", {}, "SIGN_OFF")).not.toEqual([]);
+    expect(publishProblems([what], "VOUCHER", {}, "APPROVAL")).not.toEqual([]);
+  });
 });
 
 describe("answers", () => {
@@ -89,6 +100,16 @@ describe("template settings", () => {
     expect(parseTemplateInput({ title: "Audit", purpose: "OUTLET_AUDIT", starter: "HR_ASSIGNS", subject: "OUTLET", review: "APPROVAL" }).ok).toBe(false);
     expect(parseTemplateInput({ title: "", purpose: "GENERAL", starter: "HR_ASSIGNS", subject: "NONE", review: "NONE" }).ok).toBe(false);
     expect(parseTemplateInput({ title: "Screening", purpose: "HR_SCREENING", starter: "HR_ASSIGNS", subject: "NONE", review: "NONE" }).ok).toBe(false);
+  });
+
+  it("voucher forms choose whether they need payment (step 3b)", () => {
+    const v = { title: "Wastage", purpose: "VOUCHER", starter: "STAFF_STARTS", subject: "OUTLET" };
+    expect(parseTemplateInput({ ...v, needsPayment: "no" })).toEqual({ ok: true, value: expect.objectContaining({ review: "SIGN_OFF" }) });
+    expect(parseTemplateInput({ ...v, needsPayment: "yes" })).toEqual({ ok: true, value: expect.objectContaining({ review: "APPROVAL" }) });
+    expect(parseTemplateInput(v)).toEqual({ ok: true, value: expect.objectContaining({ review: "APPROVAL" }) });
+    const general = parseTemplateInput({ title: "Notes", purpose: "GENERAL", starter: "HR_ASSIGNS", subject: "NONE", review: "SIGN_OFF" });
+    expect(general.ok).toBe(false);
+    expect(general.ok ? null : general.errors.review).toBeTruthy();
   });
 
   it("makes keys from labels without clashes", () => {

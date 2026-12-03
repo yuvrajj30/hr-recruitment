@@ -7,7 +7,7 @@ import { FormMessage } from "@/components/attendance/form-bits";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import {
-  CHOICE_TYPES, FIELD_TYPE_LABELS, FIELD_TYPES, type FieldConfig, type FieldDef, type FieldType, FORM_LIMITS, parseFieldDefs, relabelOption, slugKey, VOUCHER_ROLE_LABELS,
+  CHOICE_TYPES, FIELD_TYPE_LABELS, FIELD_TYPES, type FieldConfig, type FieldDef, type FieldType, FORM_LIMITS, parseFieldDefs, relabelOption, type Review, slugKey, voucherRoleLabel,
   VOUCHER_ROLES, type VoucherRole,
 } from "@/lib/forms/fields";
 import { EMPTY_FORM_STATE } from "@/lib/recruitment/form-state";
@@ -31,8 +31,8 @@ function blank(type: FieldType, taken: Set<string>): Row {
 const numberOrUndefined = (s: string): number | undefined => (s.trim() === "" || !Number.isFinite(Number(s)) ? undefined : Number(s));
 
 // publishedKeys: field keys used by a published version. Their internal name is fixed (answers are matched by it).
-export function FieldEditor({ templateId, initial, voucher, readOnly, publishedKeys }: {
-  templateId: string; initial: FieldDef[]; voucher: boolean; readOnly: boolean; publishedKeys: string[];
+export function FieldEditor({ templateId, initial, voucher, review, readOnly, publishedKeys }: {
+  templateId: string; initial: FieldDef[]; voucher: boolean; review: Review; readOnly: boolean; publishedKeys: string[];
 }) {
   const [rows, setRows] = useState<Row[]>(() => initial.map((f) => ({ ...f, uid: nextUid++, keyEdited: true })));
   const lockedKeys = useMemo(() => new Set(publishedKeys), [publishedKeys]);
@@ -137,7 +137,7 @@ export function FieldEditor({ templateId, initial, voucher, readOnly, publishedK
                       <option value="">None</option>
                       {VOUCHER_ROLES.map((role) => (
                         <option key={role} value={role}>
-                          {VOUCHER_ROLE_LABELS[role]}
+                          {voucherRoleLabel(role, review)}
                         </option>
                       ))}
                     </Select>

@@ -116,7 +116,7 @@ async function FormContent({ params }: { params: Promise<{ templateId: string }>
           </div>
         </CardHeader>
         <CardBody>
-          <FieldEditor templateId={t.id} initial={t.fields} voucher={t.purpose === "VOUCHER"} readOnly={!editable} publishedKeys={t.publishedKeys} />
+          <FieldEditor templateId={t.id} initial={t.fields} voucher={t.purpose === "VOUCHER"} review={t.review} readOnly={!editable} publishedKeys={t.publishedKeys} />
         </CardBody>
       </Card>
 

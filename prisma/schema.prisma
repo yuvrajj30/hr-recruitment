@@ -1211,6 +1211,8 @@ model InternalFormSubmission {
   reviewedAt          DateTime?                @map("reviewed_at") @db.Timestamptz(6)
   createdAt           DateTime                 @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime                 @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+  // Vouchers only: whether this voucher is paid (true) or only signed off (false); fixed when it is started (step 3b).
+  needsPayment        Boolean?                 @map("needs_payment")
 
   organization     Organization            @relation(fields: [organizationId], references: [id])
   template         FormTemplate            @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "internal_form_submissions_template_fkey")

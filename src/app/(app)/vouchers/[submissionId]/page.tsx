@@ -52,27 +52,34 @@ async function VoucherContent({ params }: { params: Promise<{ submissionId: stri
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
   const latest = v.revisions.at(-1);
   const current = v.payments[0];
-  const canCancel = auth.permissions.has("form:review") && !v.ownForm && (v.status === "PENDING_APPROVAL" || v.status === "APPROVED");
+  const canCancel = auth.permissions.has("form:review") && !v.ownForm && (v.status === "PENDING_APPROVAL" || (v.status === "APPROVED" && v.needsPayment));
+  const signOff = !v.needsPayment;
 
   return (
     <div className="space-y-6">
       <PageHeader title={`${v.number ?? "Voucher"} · ${v.amount ? formatRupees(v.amount) : "—"}`}
-        description={`${v.subjectLabel}${v.spentOn ? ` · spent ${v.spentOn}` : ""}${v.raisedBy ? ` · raised by ${v.raisedBy}` : ""}`}
+        description={`${v.subjectLabel}${v.spentOn ? ` · ${signOff ? "" : "spent "}${v.spentOn}` : ""}${v.raisedBy ? ` · raised by ${v.raisedBy}` : ""}`}
         actions={<Link href="/vouchers" className="text-[13px] font-medium text-accent hover:underline">Back to Vouchers</Link>} />
-      <div className="flex flex-wrap items-center gap-2"><SubmissionBadge status={v.status} /></div>
+      <div className="flex flex-wrap items-center gap-2"><SubmissionBadge status={v.status} needsPayment={v.needsPayment} /></div>
+      {v.signedOff && (
+        <Alert tone="success">Signed off{v.signedOff.by ? ` by ${v.signedOff.by}` : ""} on {formatDateTime(v.signedOff.at, tz)}.</Alert>
+      )}
       {v.needsAnotherApprover && (
-        <Alert tone="warning">Nobody else can approve this voucher: the only approver is the person it is for. It waits until another approver exists, or they cancel it.</Alert>
+        <Alert tone="warning">Nobody else can {signOff ? "sign off" : "approve"} this voucher: the only approver is the person it is for. It waits until another approver exists, or they cancel it.</Alert>
       )}
 
       {v.canApprove && (
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Decide</CardTitle>
-              <CardDescription>You are deciding revision {v.currentRevision}: the amount, date, description and receipt shown below.</CardDescription>
+              <CardTitle>{signOff ? "Sign off" : "Decide"}</CardTitle>
+              <CardDescription>
+                {signOff ? `You are signing off revision ${v.currentRevision}: the answers shown below.`
+                  : `You are deciding revision ${v.currentRevision}: the amount, date, description and receipt shown below.`}
+              </CardDescription>
             </div>
           </CardHeader>
-          <CardBody><VoucherDecision submissionId={v.id} revision={v.currentRevision} /></CardBody>
+          <CardBody><VoucherDecision submissionId={v.id} revision={v.currentRevision} signOff={signOff} /></CardBody>
         </Card>
       )}
       {v.canPay && (
@@ -86,7 +93,7 @@ async function VoucherContent({ params }: { params: Promise<{ submissionId: stri
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>{latest ? `What was claimed (revision ${latest.revision})` : "Not sent yet"}</CardTitle>
+              <CardTitle>{latest ? `${signOff ? "What was reported" : "What was claimed"} (revision ${latest.revision})` : "Not sent yet"}</CardTitle>
               {latest && <CardDescription>Sent {formatDateTime(latest.at, tz)}{latest.by ? ` by ${latest.by}` : ""}</CardDescription>}
             </div>
           </CardHeader>
@@ -95,6 +102,16 @@ async function VoucherContent({ params }: { params: Promise<{ submissionId: stri
           </CardBody>
         </Card>
         <div className="space-y-6">
+          {signOff ? (
+            v.approvals.length > 0 && (
+              <Card>
+                <CardHeader><CardTitle>Sign-off</CardTitle></CardHeader>
+                <CardBody className="text-[13px] text-fg-muted">
+                  {v.approvals.map((a) => `Revision ${a.revision}${a.approver ? ` signed off by ${a.approver}` : ""} on ${formatDateTime(a.at, tz)}`).join("; ")}.
+                </CardBody>
+              </Card>
+            )
+          ) : (
           <Card>
             <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
             <CardBody className="space-y-3 text-[13px]">
@@ -117,10 +134,11 @@ async function VoucherContent({ params }: { params: Promise<{ submissionId: stri
               )}
             </CardBody>
           </Card>
+          )}
           <Card>
             <CardHeader><CardTitle>History</CardTitle></CardHeader>
             <CardBody className="space-y-4">
-              <EventsList events={v.events} tz={tz} />
+              <EventsList events={v.events} tz={tz} signOff={signOff} />
               {canCancel && <CancelFormButton submissionId={v.id} needReason />}
             </CardBody>
           </Card>

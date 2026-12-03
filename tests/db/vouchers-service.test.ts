@@ -42,6 +42,7 @@ describe.skipIf(!enabled)("vouchers service (test database)", { timeout: 120_000
   const emp = {} as Record<"sa" | "hr" | "emp" | "emp2", string>;
   let outlet = "";
   let voucher = "";
+  let signOff = "";
   let storeDir = "";
   const audits: AuditEntry[] = [];
   const deps = (): AppDeps => ({ db, now: new Date(), storage: createLocalStorage(storeDir), client: { ipAddress: null, userAgent: null },
@@ -78,10 +79,10 @@ describe.skipIf(!enabled)("vouchers service (test database)", { timeout: 120_000
           VALUES ($1, $2, $3, '2026-01-01', $4, $5, now()) RETURNING id`, [a.id, `SV-${who}-${rnd()}`.toUpperCase(), `Person ${who}`, outlet, m.id])).rows[0].id;
       }
     }
-    const make = async (title: string, purpose: string, starter: string, subject: string, review: string) => {
+    const make = async (title: string, purpose: string, starter: string, subject: string, review: string, fields?: unknown[]) => {
       const run = async (sql: string, ...params: unknown[]) => (await (await import("@/lib/db-context")).staffDb(db, ctx.hr).$queryRawUnsafe<{ id: string }[]>(sql, ...params));
       const id = (await run(`SELECT app_form_create_template($1, NULL, 'INTERNAL', $2::"FormPurpose", $3, $4, $5)::text AS id`, title, purpose, starter, subject, review))[0]!.id;
-      await run(`SELECT app_form_save_fields($1::uuid, $2::jsonb)::text AS id`, id, JSON.stringify([
+      await run(`SELECT app_form_save_fields($1::uuid, $2::jsonb)::text AS id`, id, JSON.stringify(fields ?? [
         { key: "amount", label: "Amount", type: "AMOUNT", required: true, config: { role: "voucher_amount" } },
         { key: "spent_on", label: "Date spent", type: "DATE", required: true, config: { role: "voucher_date" } },
         { key: "what", label: "What for", type: "SHORT_TEXT", required: true, config: { role: "voucher_description" } },
@@ -92,6 +93,10 @@ describe.skipIf(!enabled)("vouchers service (test database)", { timeout: 120_000
       return id;
     };
     voucher = await make("Petty cash", "VOUCHER", "STAFF_STARTS", "OUTLET", "APPROVAL");
+    signOff = await make("Wastage", "VOUCHER", "STAFF_STARTS", "OUTLET", "SIGN_OFF", [
+      { key: "what", label: "What happened", type: "SHORT_TEXT", required: true, config: { role: "voucher_description" } },
+      { key: "amount", label: "Value", type: "AMOUNT", required: false, config: { role: "voucher_amount" } },
+    ]);
   }, 120_000);
 
   afterAll(async () => {
@@ -187,4 +192,21 @@ describe.skipIf(!enabled)("vouchers service (test database)", { timeout: 120_000
     expect(q.toPay.map((v) => v.id)).toContain(s);
     expect(q.done.length).toBeLessThanOrEqual(100);
   });
+
+  it("a signed-off voucher goes to Done, never To pay, and shows who signed it (step 3b)", async () => {
+    const s = await startOwn(deps(), ctx.emp, signOff, { outletId: outlet, employeeId: null });
+    await saveDraft(deps(), ctx.emp, s, { what: "Two trays of milk spoiled" });
+    expect(await submitForm(deps(), ctx.emp, s, 0)).toMatchObject({ ok: true });
+    expect((await voucherQueue(db, ctx.hr)).waiting.find((v) => v.id === s)).toMatchObject({ needsPayment: false, amount: null });
+    await approveVoucher(deps(), ctx.hr, s, 1);
+    const queue = await voucherQueue(db, ctx.hr);
+    expect(queue.toPay.map((v) => v.id)).not.toContain(s);
+    expect(queue.done.find((v) => v.id === s)).toMatchObject({ status: "APPROVED", needsPayment: false });
+    const d = await voucherDetail(db, ctx.sa, s);
+    expect(d).toMatchObject({ needsPayment: false, canPay: false, amount: null, signedOff: { by: "hr person", at: expect.any(Date) } });
+    const paid = await voucherDetail(db, ctx.sa, await submittedVoucher("emp2"));
+    expect(paid).toMatchObject({ needsPayment: true, signedOff: null });
+    expect((await myForms(db, ctx.emp)).submissions.find((x) => x.id === s)).toMatchObject({ status: "APPROVED", needsPayment: false });
+  });
 });
+

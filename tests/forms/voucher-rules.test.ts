@@ -1,7 +1,8 @@
 // Form Builder step 3: the pure voucher rules (lifecycle, amount and date from the answers, rupees). Design §6.3, §6.4, D12.
 import { describe, expect, it } from "vitest";
 import type { FieldDef } from "@/lib/forms/fields";
-import { isFinal, nextStatus } from "@/lib/forms/internal-rules";
+import { voucherRoleLabel } from "@/lib/forms/fields";
+import { isFinal, nextStatus, statusLabel } from "@/lib/forms/internal-rules";
 import { formatRupees, paymentLines, voucherFacts } from "@/lib/forms/voucher-rules";
 
 const f = (o: Partial<FieldDef> & Pick<FieldDef, "key" | "type">): FieldDef =>
@@ -69,5 +70,31 @@ describe("payment history (final review)", () => {
       { current: false, text: "Earlier record: paid on 2026-11-30, reference UPI 2. Correction: “First fix”" },
       { current: false, text: "Earlier record: paid on 2026-11-29, reference UPI 1. First payment record." },
     ]);
+  });
+});
+
+describe("sign-off vouchers (step 3b)", () => {
+  it("go waiting → signed off and stop there", () => {
+    expect(nextStatus("SIGN_OFF", "DRAFT", "submit")).toBe("PENDING_APPROVAL");
+    expect(nextStatus("SIGN_OFF", "PENDING_APPROVAL", "approve")).toBe("APPROVED");
+    expect(nextStatus("SIGN_OFF", "PENDING_APPROVAL", "reject")).toBe("REJECTED");
+    expect(nextStatus("SIGN_OFF", "PENDING_APPROVAL", "request_changes")).toBe("CHANGES_REQUESTED");
+    expect(nextStatus("SIGN_OFF", "PENDING_APPROVAL", "cancel")).toBe("CANCELLED");
+    expect(nextStatus("SIGN_OFF", "APPROVED", "mark_paid")).toBeNull();
+    expect(nextStatus("SIGN_OFF", "APPROVED", "cancel")).toBeNull();
+  });
+  it("a signed-off voucher is final; an approved payment voucher is not", () => {
+    expect(isFinal("APPROVED", false)).toBe(true);
+    expect(isFinal("APPROVED")).toBe(false);
+    expect(isFinal("APPROVED", true)).toBe(false);
+  });
+  it("labels the statuses and the date for sign-off", () => {
+    expect(statusLabel("APPROVED", false)).toBe("Signed off");
+    expect(statusLabel("PENDING_APPROVAL", false)).toBe("Waiting for sign-off");
+    expect(statusLabel("APPROVED")).toBe("Approved");
+    expect(statusLabel("PENDING_APPROVAL", true)).toBe("Waiting for approval");
+    expect(voucherRoleLabel("voucher_date", "SIGN_OFF")).toBe("Date");
+    expect(voucherRoleLabel("voucher_date", "APPROVAL")).toBe("Date spent");
+    expect(voucherRoleLabel("voucher_amount", "SIGN_OFF")).toBe("Voucher amount");
   });
 });

@@ -61,10 +61,10 @@ async function FillContent({ params, searchParams }: {
         actions={<Link href="/forms/inbox" className="text-[13px] font-medium text-accent hover:underline">Back to My forms</Link>} />
       <div className="flex flex-wrap items-center gap-2">
         <PurposeBadge purpose={s.purpose} />
-        <SubmissionBadge status={s.status} />
+        <SubmissionBadge status={s.status} needsPayment={s.needsPayment} />
       </div>
       {typeof submitted === "string" && <Alert tone="success">Submitted as {submitted}.</Alert>}
-      {s.changeNote && <Alert tone="warning">{s.purpose === "VOUCHER" ? "The approver" : "HR"} asked for changes: “{s.changeNote}”</Alert>}
+      {s.changeNote && <Alert tone="warning">{s.purpose === "VOUCHER" ? (s.needsPayment === false ? "The signer" : "The approver") : "HR"} asked for changes: “{s.changeNote}”</Alert>}
       {rejection && <Alert tone="danger">Rejected: “{rejection}”</Alert>}
 
       <Card>

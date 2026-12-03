@@ -123,6 +123,8 @@ export async function correctVoucherPayment(deps: AppDeps, ctx: AuthContext, id:
 export type VoucherListItem = {
   id: string; number: string | null; amount: string | null; spentOn: string | null; requester: string; status: SubmissionStatus;
   revision: number; needsAnotherApprover: boolean; updatedAt: Date;
+  // Paid (true) or only signed off (false, step 3b).
+  needsPayment: boolean;
 };
 
 // Vouchers of the caller's organisation that nobody may approve (only the requester holds voucher:approve).
@@ -136,28 +138,32 @@ export async function voucherQueue(rawDb: Db, ctx: AuthContext): Promise<{ waiti
   const organizationId = requireOrganizationId(ctx);
   const db = staffDb(rawDb, ctx);
   const select = {
-    id: true, number: true, status: true, subjectLabel: true, currentRevision: true, updatedAt: true,
+    id: true, number: true, status: true, subjectLabel: true, currentRevision: true, updatedAt: true, needsPayment: true,
     revisions: { orderBy: { revision: "desc" as const }, take: 1, select: { amount: true, spentOn: true } },
   };
-  // Work still to do (waiting for approval, approved and unpaid) is never cut off, oldest first; only the finished ones
-  // are limited to the latest 100. (A single capped list let old unpaid vouchers drop out of sight: final review.)
+  // Work still to do (waiting for approval or sign-off, approved and unpaid) is never cut off, oldest first; only the
+  // finished ones (paid, rejected, cancelled, signed off) are limited to the latest 100. (A single capped list let old
+  // unpaid vouchers drop out of sight: final review.)
   const [open, finished, stuck] = await Promise.all([
     db.internalFormSubmission.findMany({
-      where: { organizationId, purpose: "VOUCHER", status: { in: ["PENDING_APPROVAL", "APPROVED"] } }, orderBy: { updatedAt: "asc" }, select,
+      where: { organizationId, purpose: "VOUCHER", OR: [{ status: "PENDING_APPROVAL" }, { status: "APPROVED", needsPayment: true }] },
+      orderBy: { updatedAt: "asc" }, select,
     }),
     db.internalFormSubmission.findMany({
-      where: { organizationId, purpose: "VOUCHER", status: { in: ["PAID", "REJECTED", "CANCELLED"] } }, orderBy: { updatedAt: "desc" }, take: 100, select,
+      where: { organizationId, purpose: "VOUCHER", OR: [{ status: { in: ["PAID", "REJECTED", "CANCELLED"] } }, { status: "APPROVED", needsPayment: false }] },
+      orderBy: { updatedAt: "desc" }, take: 100, select,
     }),
     waitingIds(rawDb, ctx),
   ]);
   const items = [...open, ...finished].map((r) => ({
     id: r.id, number: r.number, amount: money(r.revisions[0]?.amount), spentOn: dayText(r.revisions[0]?.spentOn), requester: r.subjectLabel,
     status: r.status as SubmissionStatus, revision: r.currentRevision, needsAnotherApprover: stuck.has(r.id), updatedAt: r.updatedAt,
+    needsPayment: r.needsPayment !== false,
   }));
   return {
     waiting: items.filter((v) => v.status === "PENDING_APPROVAL"),
-    toPay: items.filter((v) => v.status === "APPROVED"),
-    done: items.filter((v) => v.status === "PAID" || v.status === "REJECTED" || v.status === "CANCELLED"),
+    toPay: items.filter((v) => v.status === "APPROVED" && v.needsPayment),
+    done: items.filter((v) => v.status !== "PENDING_APPROVAL" && !(v.status === "APPROVED" && v.needsPayment)),
   };
 }
 
@@ -166,6 +172,8 @@ export type VoucherDetail = SubmissionDetail & {
   approvals: { revision: number; approver: string | null; at: Date }[];
   payments: { kind: "PAID" | "CORRECTION"; paidOn: string; reference: string; note: string | null; by: string | null; at: Date }[];
   canApprove: boolean; canPay: boolean; needsAnotherApprover: boolean;
+  // Paid (true) or only signed off (false, step 3b); for a signed-off voucher, who signed it and when.
+  needsPayment: boolean; signedOff: { by: string | null; at: Date } | null;
 };
 
 // One voucher for an approver, a payer, HR or the person who raised it. canApprove / canPay repeat the database's rules
@@ -189,15 +197,19 @@ export async function voucherDetail(rawDb: Db, ctx: AuthContext, id: string): Pr
     || (own.requester?.memberId != null && own.requester.memberId === ctx.memberId);
   const stuck = detail.status === "PENDING_APPROVAL" && (ctx.permissions.has("voucher:approve") || ctx.permissions.has("voucher:pay") || ctx.permissions.has("form:review"))
     ? (await waitingIds(rawDb, ctx)).has(s) : false;
+  const needsPayment = detail.needsPayment !== false;
+  const lastApproval = own.voucherApprovals.at(-1);
   return {
     ...detail,
+    needsPayment,
+    signedOff: !needsPayment && detail.status === "APPROVED" && lastApproval ? { by: lastApproval.approver?.name ?? null, at: lastApproval.createdAt } : null,
     amount: money(latest?.amount), spentOn: dayText(latest?.spentOn),
     approvals: own.voucherApprovals.map((a) => ({ revision: a.revision, approver: a.approver?.name ?? null, at: a.createdAt })),
     payments: own.voucherPayments.map((p) => ({
       kind: p.kind, paidOn: dayText(p.paidOn)!, reference: p.reference, note: p.note, by: p.recordedBy?.name ?? null, at: p.createdAt,
     })),
     canApprove: ctx.permissions.has("voucher:approve") && detail.status === "PENDING_APPROVAL" && !self,
-    canPay: ctx.permissions.has("voucher:pay") && detail.status === "APPROVED" && !self,
+    canPay: ctx.permissions.has("voucher:pay") && needsPayment && detail.status === "APPROVED" && !self,
     needsAnotherApprover: stuck,
   };
 }

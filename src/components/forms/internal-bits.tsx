@@ -2,7 +2,7 @@ import { Paperclip } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { FieldDef } from "@/lib/forms/fields";
 import type { EventView, FileView } from "@/lib/forms/internal";
-import { ASSIGNMENT_LABELS, type AssignmentStatus, STATUS_LABELS, type SubmissionStatus } from "@/lib/forms/internal-rules";
+import { ASSIGNMENT_LABELS, type AssignmentStatus, statusLabel, type SubmissionStatus } from "@/lib/forms/internal-rules";
 import { formatRupees } from "@/lib/forms/voucher-rules";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
@@ -12,8 +12,9 @@ const SUBMISSION_TONES: Record<SubmissionStatus, "neutral" | "accent" | "success
   DRAFT: "neutral", SUBMITTED: "accent", CHANGES_REQUESTED: "warning", REVIEWED: "success", CANCELLED: "danger",
   PENDING_APPROVAL: "accent", APPROVED: "success", REJECTED: "danger", PAID: "success",
 };
-export function SubmissionBadge({ status }: { status: SubmissionStatus }) {
-  return <Badge tone={SUBMISSION_TONES[status]}>{STATUS_LABELS[status]}</Badge>;
+// needsPayment false: a sign-off voucher, which waits for and gets a sign-off (step 3b).
+export function SubmissionBadge({ status, needsPayment }: { status: SubmissionStatus; needsPayment?: boolean | null }) {
+  return <Badge tone={SUBMISSION_TONES[status]}>{statusLabel(status, needsPayment !== false)}</Badge>;
 }
 
 const ASSIGNMENT_TONES: Record<AssignmentStatus, "neutral" | "accent" | "success" | "warning" | "danger"> = {
@@ -85,14 +86,15 @@ const EVENT_LABELS: Record<string, string> = {
   REASSIGNED: "Reassigned", FILLER_UNAVAILABLE: "Needs a new person",
   APPROVED: "Approved", REJECTED: "Rejected", PAID: "Paid", PAYMENT_CORRECTED: "Payment record corrected",
 };
-export function EventsList({ events, tz }: { events: EventView[]; tz: string }) {
+// signOff: the history of a sign-off voucher, where APPROVED reads "Signed off".
+export function EventsList({ events, tz, signOff = false }: { events: EventView[]; tz: string; signOff?: boolean }) {
   if (events.length === 0) return <p className="text-[13px] text-fg-muted">Nothing yet.</p>;
   return (
     <ol className="space-y-3">
       {events.map((e) => (
         <li key={e.id} className="text-[13px]">
           <p className="text-fg">
-            <span className="font-medium">{EVENT_LABELS[e.kind] ?? e.kind}</span>
+            <span className="font-medium">{signOff && e.kind === "APPROVED" ? "Signed off" : (EVENT_LABELS[e.kind] ?? e.kind)}</span>
             {e.actor && <span className="text-fg-muted"> by {e.actor}</span>}
           </p>
           {e.note && <p className="mt-0.5 whitespace-pre-wrap text-fg-muted">“{e.note}”</p>}

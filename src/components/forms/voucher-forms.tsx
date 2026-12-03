@@ -9,7 +9,7 @@ import { EMPTY_FORM_STATE } from "@/lib/recruitment/form-state";
 
 // The voucher screens' forms: plain forms posting to Server Actions; the server and the database decide.
 
-export function VoucherDecision({ submissionId, revision }: { submissionId: string; revision: number }) {
+export function VoucherDecision({ submissionId, revision, signOff = false }: { submissionId: string; revision: number; signOff?: boolean }) {
   const [state, action, pending] = useActionState(decideVoucherAction, EMPTY_FORM_STATE);
   return (
     <form action={action} className="space-y-3">
@@ -21,7 +21,7 @@ export function VoucherDecision({ submissionId, revision }: { submissionId: stri
         {state.fieldErrors.note && <p className="text-xs font-medium text-danger">{state.fieldErrors.note}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" name="decision" value="approve" disabled={pending}>Approve</Button>
+        <Button type="submit" name="decision" value="approve" disabled={pending}>{signOff ? "Sign off" : "Approve"}</Button>
         <Button type="submit" name="decision" value="changes" variant="secondary" disabled={pending}>Ask for changes</Button>
         <Button type="submit" name="decision" value="reject" variant="danger" disabled={pending}>Reject</Button>
         <FormMessage state={state} />

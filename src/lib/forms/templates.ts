@@ -173,12 +173,12 @@ export async function publishTemplate(deps: FormDeps, ctx: AuthContext, id: stri
     const db = staffDb(deps.db, ctx);
     const t = await db.formTemplate.findFirst({
       where: { id, organizationId, family: "INTERNAL" },
-      select: { purpose: true, fields: { orderBy: [{ position: "asc" }, { key: "asc" }], select: fieldSelect }, versions: { select: { fields: true } } },
+      select: { purpose: true, review: true, fields: { orderBy: [{ position: "asc" }, { key: "asc" }], select: fieldSelect }, versions: { select: { fields: true } } },
     });
     if (!t) throw notFound("That form");
     const publishedTypes: Record<string, FieldType> = {};
     for (const v of t.versions) for (const fld of (Array.isArray(v.fields) ? v.fields : []) as FieldRow[]) publishedTypes[fld.key] ??= fld.type as FieldType;
-    const problems = publishProblems(t.fields.map(toFieldDef), t.purpose as InternalPurpose, publishedTypes);
+    const problems = publishProblems(t.fields.map(toFieldDef), t.purpose as InternalPurpose, publishedTypes, t.review as Review);
     if (problems.length) throw invalid(problems.join(" "));
     return db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ n: number }[]>`SELECT app_form_publish(${id}::uuid) AS n`;

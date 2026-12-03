@@ -8,7 +8,7 @@ import { FormMessage, SelectField, TextField } from "@/components/attendance/for
 import { Button } from "@/components/ui/button";
 import { Label, Textarea } from "@/components/ui/input";
 import {
-  FORM_LIMITS, INTERNAL_PURPOSES, type InternalPurpose, PURPOSE_LABELS, REVIEW_LABELS, REVIEWS, type Review, STARTER_LABELS, STARTERS,
+  FORM_LIMITS, INTERNAL_PURPOSES, type InternalPurpose, isVoucherReview, PURPOSE_LABELS, REVIEW_LABELS, REVIEWS, type Review, STARTER_LABELS, STARTERS,
   type Starter, SUBJECT_LABELS, SUBJECTS, type Subject,
 } from "@/lib/forms/fields";
 import { EMPTY_FORM_STATE, type FormState } from "@/lib/recruitment/form-state";
@@ -52,9 +52,13 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
         {voucher ? (
           <>
             <input type="hidden" name="starter" value="STAFF_STARTS" />
-            <input type="hidden" name="review" value="APPROVAL" />
-            <p className="text-[13px] text-fg-muted sm:col-span-2">
-              Vouchers are always started by staff themselves and need approval by someone else.
+            <SelectField key="needsPayment" label="Needs payment" name="needsPayment" error={e.review}
+              defaultValue={state.values?.needsPayment ?? (initial.review === "SIGN_OFF" ? "no" : "yes")}>
+              <option value="yes">Yes: approved, then paid</option>
+              <option value="no">No: only signed off</option>
+            </SelectField>
+            <p className="self-end text-[13px] text-fg-muted">
+              Vouchers are always started by staff themselves and are approved or signed off by someone else.
             </p>
           </>
         ) : (
@@ -66,8 +70,8 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
                 </option>
               ))}
             </SelectField>
-            <SelectField label="Review" name="review" defaultValue={v("review") === "APPROVAL" ? "HR_REVIEW" : v("review")} error={e.review}>
-              {REVIEWS.filter((r) => r !== "APPROVAL").map((r) => (
+            <SelectField key="review" label="Review" name="review" defaultValue={isVoucherReview(v("review") as Review) ? "HR_REVIEW" : v("review")} error={e.review}>
+              {REVIEWS.filter((r) => !isVoucherReview(r)).map((r) => (
                 <option key={r} value={r}>
                   {REVIEW_LABELS[r]}
                 </option>

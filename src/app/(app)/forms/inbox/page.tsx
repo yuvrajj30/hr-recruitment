@@ -83,7 +83,7 @@ async function MyFormsContent() {
               <li key={s.id}>
                 <Link href={`/forms/inbox/${s.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-surface-muted">
                   <span className="text-sm font-medium text-fg">{s.number} {s.title}</span>
-                  <SubmissionBadge status={s.status} />
+                  <SubmissionBadge status={s.status} needsPayment={s.needsPayment} />
                 </Link>
               </li>
             ))}
@@ -130,7 +130,7 @@ async function MyFormsContent() {
                     <p className="truncate text-sm font-medium text-fg">{s.number} · {s.title}</p>
                     <p className="mt-0.5 text-xs text-fg-muted">About {s.subjectLabel} · {formatDateTime(s.updatedAt, tz)}</p>
                   </div>
-                  <SubmissionBadge status={s.status} />
+                  <SubmissionBadge status={s.status} needsPayment={s.needsPayment} />
                 </Link>
               </li>
             ))}

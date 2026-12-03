@@ -16,7 +16,15 @@ export const STATUS_LABELS: Record<SubmissionStatus, string> = {
   PENDING_APPROVAL: "Waiting for approval", APPROVED: "Approved", REJECTED: "Rejected", PAID: "Paid",
 };
 const FINAL: readonly SubmissionStatus[] = ["REVIEWED", "CANCELLED", "REJECTED", "PAID"];
-export const isFinal = (status: SubmissionStatus): boolean => FINAL.includes(status);
+// A sign-off voucher (needsPayment false) is final once signed off (APPROVED); a payment voucher then waits to be paid.
+export const isFinal = (status: SubmissionStatus, needsPayment = true): boolean =>
+  FINAL.includes(status) || (status === "APPROVED" && needsPayment === false);
+// The label of a status; a sign-off voucher waits for and gets a sign-off rather than an approval.
+export function statusLabel(status: SubmissionStatus, needsPayment = true): string {
+  if (needsPayment === false && status === "PENDING_APPROVAL") return "Waiting for sign-off";
+  if (needsPayment === false && status === "APPROVED") return "Signed off";
+  return STATUS_LABELS[status];
+}
 export const ASSIGNMENT_LABELS: Record<AssignmentStatus, string> = {
   OPEN: "Open", SUBMITTED: "Submitted", CANCELLED: "Cancelled", FILLER_UNAVAILABLE: "Needs a new person",
 };
@@ -29,15 +37,17 @@ export function formNumber(purpose: InternalPurpose, year: number, n: number): s
 }
 
 // The next status, or null when the move is not in the lifecycle (design 6.3). A form without a review is final once
-// submitted; a voucher (review APPROVAL) is approved, rejected or sent back, then paid.
+// submitted; a voucher (review APPROVAL) is approved, rejected or sent back, then paid; a sign-off voucher (review
+// SIGN_OFF, step 3b) is signed off and stops there.
 export function nextStatus(review: Review, from: SubmissionStatus, action: FormAction): SubmissionStatus | null {
-  if (review === "APPROVAL") {
+  if (review === "APPROVAL" || review === "SIGN_OFF") {
+    const paid = review === "APPROVAL";
     if (action === "submit") return from === "DRAFT" || from === "CHANGES_REQUESTED" ? "PENDING_APPROVAL" : null;
     if (action === "approve") return from === "PENDING_APPROVAL" ? "APPROVED" : null;
     if (action === "reject") return from === "PENDING_APPROVAL" ? "REJECTED" : null;
     if (action === "request_changes") return from === "PENDING_APPROVAL" ? "CHANGES_REQUESTED" : null;
-    if (action === "mark_paid") return from === "APPROVED" ? "PAID" : null;
-    if (action === "cancel") return ["DRAFT", "PENDING_APPROVAL", "CHANGES_REQUESTED", "APPROVED"].includes(from) ? "CANCELLED" : null;
+    if (action === "mark_paid") return paid && from === "APPROVED" ? "PAID" : null;
+    if (action === "cancel") return ["DRAFT", "PENDING_APPROVAL", "CHANGES_REQUESTED", ...(paid ? ["APPROVED"] : [])].includes(from) ? "CANCELLED" : null;
     return null;
   }
   if (action === "approve" || action === "reject" || action === "mark_paid") return null;

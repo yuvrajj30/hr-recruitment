@@ -205,6 +205,8 @@ export type MyAssignment = {
 };
 export type MySubmission = {
   id: string; title: string; number: string | null; status: SubmissionStatus; subjectLabel: string; updatedAt: Date; fromAssignment: boolean;
+  // Vouchers only: paid (true) or only signed off (false); null for other forms (step 3b).
+  needsPayment: boolean | null;
 };
 export type StartableForm = { id: string; title: string; purpose: InternalPurpose; subject: string };
 export type MyForms = { assignments: MyAssignment[]; submissions: MySubmission[]; startable: StartableForm[]; outlets: { id: string; name: string }[] };
@@ -228,7 +230,7 @@ export async function myForms(rawDb: Db, ctx: AuthContext): Promise<MyForms> {
     db.internalFormSubmission.findMany({
       where: { organizationId, raisedByUserId: ctx.user.id, status: { not: "CANCELLED" } },
       orderBy: { updatedAt: "desc" }, take: 200,
-      select: { id: true, number: true, status: true, subjectLabel: true, updatedAt: true, assignmentId: true, template: { select: { title: true } } },
+      select: { id: true, number: true, status: true, subjectLabel: true, updatedAt: true, assignmentId: true, needsPayment: true, template: { select: { title: true } } },
     }),
     db.formTemplate.findMany({
       where: { organizationId, family: "INTERNAL", status: "PUBLISHED", starter: "STAFF_STARTS" }, // vouchers included (step 3)
@@ -244,7 +246,7 @@ export async function myForms(rawDb: Db, ctx: AuthContext): Promise<MyForms> {
     })),
     submissions: submissions.map((s) => ({
       id: s.id, title: s.template.title, number: s.number, status: s.status, subjectLabel: s.subjectLabel, updatedAt: s.updatedAt,
-      fromAssignment: s.assignmentId !== null,
+      fromAssignment: s.assignmentId !== null, needsPayment: s.needsPayment,
     })),
     startable: startable.map((t) => ({ id: t.id, title: t.title, purpose: t.purpose as InternalPurpose, subject: t.subject ?? "NONE" })),
     outlets,
@@ -307,6 +309,8 @@ export type SubmissionDetail = {
   ownForm: boolean;
   assignmentId: string | null; dueOn: string | null; revisions: { revision: number; answers: Record<string, unknown>; at: Date; by: string | null }[];
   files: FileView[]; events: EventView[]; changeNote: string | null;
+  // Vouchers only: paid (true) or only signed off (false); null for other forms (step 3b).
+  needsPayment: boolean | null;
 };
 
 // One submission, for the person who raised it or for HR. Anyone else gets "not found".
@@ -318,7 +322,7 @@ export async function submissionDetail(rawDb: Db, ctx: AuthContext, submissionId
     where: { id: s, organizationId: requireOrganizationId(ctx) },
     select: {
       id: true, number: true, purpose: true, status: true, subjectLabel: true, currentRevision: true, draftAnswers: true, raisedByUserId: true,
-      assignmentId: true, assignment: { select: { dueOn: true } }, raisedBy: { select: { name: true } }, subjectEmployee: { select: { memberId: true } },
+      needsPayment: true, assignmentId: true, assignment: { select: { dueOn: true } }, raisedBy: { select: { name: true } }, subjectEmployee: { select: { memberId: true } },
       template: { select: { title: true, review: true } }, version: { select: { fields: true } },
       revisions: { orderBy: { revision: "asc" }, select: { revision: true, answers: true, submittedAt: true, submittedBy: { select: { name: true } } } },
       files: { orderBy: { createdAt: "asc" }, select: { id: true, fieldKey: true, originalName: true, mimeType: true, sizeBytes: true, firstRevision: true } },
@@ -337,6 +341,7 @@ export async function submissionDetail(rawDb: Db, ctx: AuthContext, submissionId
     files: r.files.map((f) => ({ id: f.id, fieldKey: f.fieldKey, name: f.originalName, mimeType: f.mimeType, sizeBytes: f.sizeBytes, firstRevision: f.firstRevision })),
     events,
     changeNote: r.status === "CHANGES_REQUESTED" ? ([...events].reverse().find((e) => e.kind === "CHANGES_REQUESTED")?.note ?? null) : null,
+    needsPayment: r.needsPayment,
   };
 }
 

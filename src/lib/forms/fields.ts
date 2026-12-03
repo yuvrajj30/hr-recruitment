@@ -30,13 +30,17 @@ export const STARTERS = ["HR_ASSIGNS", "STAFF_STARTS"] as const;
 export type Starter = (typeof STARTERS)[number];
 export const SUBJECTS = ["OUTLET", "EMPLOYEE", "OUTLET_AND_EMPLOYEE", "NONE"] as const;
 export type Subject = (typeof SUBJECTS)[number];
-export const REVIEWS = ["NONE", "HR_REVIEW", "APPROVAL"] as const;
+export const REVIEWS = ["NONE", "HR_REVIEW", "APPROVAL", "SIGN_OFF"] as const;
 export type Review = (typeof REVIEWS)[number];
 export const STARTER_LABELS: Record<Starter, string> = { HR_ASSIGNS: "HR assigns it to a person", STAFF_STARTS: "Staff start it themselves" };
 export const SUBJECT_LABELS: Record<Subject, string> = {
   OUTLET: "An outlet", EMPLOYEE: "An employee", OUTLET_AND_EMPLOYEE: "An outlet and an employee", NONE: "Nothing in particular",
 };
-export const REVIEW_LABELS: Record<Review, string> = { NONE: "No review", HR_REVIEW: "HR reviews it", APPROVAL: "Approval (vouchers)" };
+export const REVIEW_LABELS: Record<Review, string> = {
+  NONE: "No review", HR_REVIEW: "HR reviews it", APPROVAL: "Approval (vouchers)", SIGN_OFF: "Sign-off (vouchers)",
+};
+// The two voucher modes: approved then paid, or only signed off (step 3b).
+export const isVoucherReview = (review: Review): boolean => review === "APPROVAL" || review === "SIGN_OFF";
 
 export const VOUCHER_ROLES = ["voucher_amount", "voucher_date", "voucher_description", "voucher_category", "voucher_receipt"] as const;
 export type VoucherRole = (typeof VOUCHER_ROLES)[number];
@@ -44,6 +48,10 @@ export const VOUCHER_ROLE_LABELS: Record<VoucherRole, string> = {
   voucher_amount: "Voucher amount", voucher_date: "Date spent", voucher_description: "What it was for", voucher_category: "Category",
   voucher_receipt: "Receipt",
 };
+// On a sign-off form the date is just "Date" (nothing was spent).
+export function voucherRoleLabel(role: VoucherRole, review: Review): string {
+  return role === "voucher_date" && review === "SIGN_OFF" ? "Date" : VOUCHER_ROLE_LABELS[role];
+}
 // The type each voucher role must have, and whether the field must be required.
 const VOUCHER_ROLE_TYPES: Record<VoucherRole, readonly FieldType[]> = {
   voucher_amount: ["AMOUNT"], voucher_date: ["DATE"], voucher_description: ["SHORT_TEXT", "LONG_TEXT"], voucher_category: ["DROPDOWN"],
@@ -109,9 +117,9 @@ export function parseTemplateInput(raw: Record<string, unknown>): Parsed<Templat
   const subject = raw.subject as Subject;
   if (purpose === "VOUCHER") {
     starter = "STAFF_STARTS";
-    review = "APPROVAL";
-  } else if (review === "APPROVAL") {
-    errors.review = "Only voucher forms are approved. Choose HR review or no review.";
+    review = raw.needsPayment === "no" ? "SIGN_OFF" : "APPROVAL";
+  } else if (review === "APPROVAL" || review === "SIGN_OFF") {
+    errors.review = "Only voucher forms are approved or signed off. Choose HR review or no review.";
   }
   if (!(STARTERS as readonly unknown[]).includes(starter)) errors.starter = "Choose who starts the form.";
   if (!(SUBJECTS as readonly unknown[]).includes(subject)) errors.subject = "Choose what the form is about.";
@@ -257,7 +265,7 @@ export function parseFieldDefs(raw: unknown): Parsed<FieldDef[]> {
 // ---------------------------------------------------------------------------
 // Problems that stop a form being published; empty means it can be published. `publishedTypes`: the type each key had
 // in the newest published version (a key keeps its type for life, so earlier answers stay readable).
-export function publishProblems(fields: FieldDef[], purpose: InternalPurpose, publishedTypes: Record<string, FieldType>): string[] {
+export function publishProblems(fields: FieldDef[], purpose: InternalPurpose, publishedTypes: Record<string, FieldType>, review: Review = "APPROVAL"): string[] {
   const problems: string[] = [];
   if (!fields.some((f) => f.type !== "SECTION")) problems.push("Add at least one question.");
   if (fields.length > FORM_LIMITS.fieldsMax) problems.push(`A form can have at most ${FORM_LIMITS.fieldsMax} fields.`);
@@ -273,15 +281,21 @@ export function publishProblems(fields: FieldDef[], purpose: InternalPurpose, pu
   if (purpose !== "VOUCHER") {
     if (withRole.length) problems.push("Voucher roles can only be used in voucher forms.");
   } else {
+    // A payment voucher needs every role, required; a sign-off voucher needs only the description (the others are
+    // optional, at most one each). The database checks the same (form_check_publish, migration 20261203000000).
     for (const role of VOUCHER_ROLES) {
+      const label = voucherRoleLabel(role, review);
+      const needed = review !== "SIGN_OFF" || role === "voucher_description";
       const these = withRole.filter((f) => f.config.role === role);
-      if (these.length !== 1) {
-        problems.push(`A voucher form needs exactly one "${VOUCHER_ROLE_LABELS[role]}" field.`);
+      if (these.length > 1 || (needed && these.length === 0)) {
+        problems.push(needed ? `A voucher form needs exactly one "${label}" field.` : `A voucher form can have only one "${label}" field.`);
         continue;
       }
-      const f = these[0]!;
-      if (!VOUCHER_ROLE_TYPES[role].includes(f.type) || !f.required) {
-        problems.push(`The "${VOUCHER_ROLE_LABELS[role]}" field must be a required ${VOUCHER_ROLE_TYPES[role].map((t) => FIELD_TYPE_LABELS[t]).join(" or ")} field.`);
+      const f = these[0];
+      if (!f) continue;
+      const types = VOUCHER_ROLE_TYPES[role].map((t) => FIELD_TYPE_LABELS[t]).join(" or ");
+      if (!VOUCHER_ROLE_TYPES[role].includes(f.type) || (needed && !f.required)) {
+        problems.push(`The "${label}" field must be a ${needed ? "required " : ""}${types} field.`);
       }
     }
     if (fields.filter((f) => f.type === "AMOUNT").length > 1) problems.push("A voucher form can have only one amount.");
