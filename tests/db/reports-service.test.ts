@@ -260,7 +260,8 @@ describe.skipIf(!enabled)("HR reports service (test database)", { timeout: 90_00
     }
     const audit = (await raw.query(`SELECT action, entity_type, actor_user_id, metadata, ip_address FROM audit_logs WHERE organization_id = $1 AND action = 'report.exported' ORDER BY created_at`, [orgs[0]])).rows;
     expect(audit).toHaveLength(5);
-    expect(audit[0]).toMatchObject({ entity_type: "report", actor_user_id: ctx.hr.user.id, ip_address: "203.0.113.9",
+    // All five exports share one clock time, so pick the attendance one by name rather than by position.
+    expect(audit.find((a) => a.metadata.report === "attendance")).toMatchObject({ entity_type: "report", actor_user_id: ctx.hr.user.id, ip_address: "203.0.113.9",
       metadata: { report: "attendance", from: "2026-10-01", to: "2026-10-31", outletId: outlet.main } });
     expect(JSON.stringify(audit)).not.toContain("Asha");
   });
