@@ -17,7 +17,10 @@ export type NavIcon =
   | "tasks"
   | "onboarding"
   | "performance"
+  | "myforms"
   | "forms"
+  | "formrecords"
+  | "vouchers"
   | "reports"
   | "announcements"
   | "settings"
@@ -45,7 +48,10 @@ export const NAV_ITEMS: readonly NavItemDefinition[] = [
   { key: "tasks", label: "Tasks", href: "/tasks", section: "workspace", status: "available", requiresAny: ["self:task", "task:manage"] },
   { key: "onboarding", label: "Onboarding", href: "/onboarding", section: "workspace", status: "planned", requiresAny: ["onboarding:read"] },
   { key: "performance", label: "Performance", href: "/performance", section: "workspace", status: "planned", requiresAny: ["self:profile_read", "employee:read"] },
-  { key: "forms", label: "Form Builder", href: "/forms", section: "workspace", status: "planned", requiresAny: ["form:read"] },
+  { key: "myforms", label: "My forms", href: "/forms/inbox", section: "workspace", status: "available", requiresAny: ["self:form"] },
+  { key: "forms", label: "Form Builder", href: "/forms", section: "workspace", status: "available", requiresAny: ["form:read"] },
+  { key: "formrecords", label: "Form records", href: "/forms/submissions", section: "workspace", status: "available", requiresAny: ["form:review"] },
+  { key: "vouchers", label: "Vouchers", href: "/vouchers", section: "workspace", status: "available", requiresAny: ["voucher:approve", "voucher:pay"] },
   { key: "reports", label: "Reports and Analytics", href: "/reports", section: "workspace", status: "available", requiresAny: ["report:read"] },
   { key: "announcements", label: "Announcements", href: "/announcements", section: "workspace", status: "planned", requiresAny: "everyone" },
   { key: "settings", label: "Organisation Settings", href: "/settings", section: "administration", status: "planned", requiresAny: ["org:update"] },
@@ -64,6 +70,9 @@ export function buildNavigation(permissions: ReadonlySet<string>, items: readonl
 }
 
 // "/dashboard" is active on "/dashboard" and "/dashboard/anything", never on "/dashboards".
-export function isActivePath(pathname: string, href: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+// `others`: the other items' links; when a more specific one also matches (/forms/submissions under /forms), only that
+// one is marked.
+export function isActivePath(pathname: string, href: string, others: readonly string[] = []): boolean {
+  const matches = (h: string) => pathname === h || pathname.startsWith(`${h}/`);
+  return matches(href) && !others.some((h) => h.length > href.length && h.startsWith(`${href}/`) && matches(h));
 }

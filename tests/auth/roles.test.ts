@@ -39,7 +39,7 @@ describe("the three roles", () => {
   });
 
   it("give Employees self-service only: nothing about other people, recruitment or administration", () => {
-    expect([...ROLE_PERMISSIONS.EMPLOYEE].sort()).toEqual(["notification:read", "self:attendance_clock", "self:attendance_read", "self:leave_apply", "self:leave_read", "self:profile_read", "self:profile_update", "self:task"]);
+    expect([...ROLE_PERMISSIONS.EMPLOYEE].sort()).toEqual(["notification:read", "self:attendance_clock", "self:attendance_read", "self:form", "self:leave_apply", "self:leave_read", "self:profile_read", "self:profile_update", "self:task"]);
     for (const p of ROLE_PERMISSIONS.EMPLOYEE) expect(p.startsWith("self:") || p === "notification:read", p).toBe(true);
   });
 
@@ -58,6 +58,12 @@ describe("the three roles", () => {
     expect(has("HR_MANAGER", "task:manage")).toBe(true);
     expect(has("EMPLOYEE", "task:manage")).toBe(false);
     for (const key of ROLE_KEYS) expect(has(key, "self:task"), key).toBe(true);
+    for (const key of ROLE_KEYS) expect(has(key, "self:form"), key).toBe(true);
+    expect(has("EMPLOYEE", "form:review")).toBe(false);
+    for (const k of ["voucher:approve", "voucher:pay"] as const) {
+      expect(has("HR_MANAGER", k), k).toBe(true);
+      expect(has("EMPLOYEE", k), k).toBe(false);
+    }
   });
 
   it("never invite anyone straight in as a Super Admin", () => {

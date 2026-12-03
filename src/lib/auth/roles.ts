@@ -53,6 +53,7 @@ const SELF_SERVICE: readonly PermissionKey[] = [
   "self:leave_read",
   "notification:read",
   "self:task",
+  "self:form",
 ];
 
 export const ROLE_PERMISSIONS: Record<RoleKey, readonly PermissionKey[]> = {

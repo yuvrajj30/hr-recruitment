@@ -1,14 +1,18 @@
 import { Blocks, Building2, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { Suspense } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isRoleKey, ROLE_LABELS } from "@/lib/auth/roles";
+import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
+import { staleVoucherCount } from "@/lib/forms/vouchers";
 import { EmployeeHome } from "@/components/dashboard/employee-home";
 
 export const metadata: Metadata = { title: "Dashboard · HRMS" };
@@ -39,9 +43,18 @@ async function DashboardContent() {
     return <EmployeeHome firstName={firstName} organizationName={auth.organization?.name ?? ""} roleLabel={role ? ROLE_LABELS[role] : "Employee"} />;
   }
 
+  // The Super Admin (org:update) is warned of vouchers nobody else can approve (design 6.4).
+  const stuck = auth.permissions.has("org:update") ? await staleVoucherCount(getAuthRuntime().db, auth) : 0;
+
   return (
     <div className="space-y-6">
       <PageHeader title={`Welcome, ${firstName}`} description={auth.organization ? `Your workspace at ${auth.organization.name}.` : "You are not in an organisation yet."} />
+      {stuck > 0 && (
+        <Alert tone="warning">
+          {stuck} voucher{stuck === 1 ? " is" : "s are"} waiting because nobody else can approve {stuck === 1 ? "it" : "them"}.{" "}
+          <Link href="/vouchers" className="font-medium underline">Open Vouchers</Link>
+        </Alert>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>

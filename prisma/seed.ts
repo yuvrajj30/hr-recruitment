@@ -77,6 +77,11 @@ const PERMISSIONS: Record<string, [key: string, description: string][]> = {
     ["form:read", "View form templates"],
     ["form:manage", "Create and edit form templates"],
     ["form:assign", "Send forms to candidates"],
+    ["form:review", "Assign, review and cancel internal forms"],
+  ],
+  voucher: [
+    ["voucher:approve", "Approve, reject or ask for changes on vouchers"],
+    ["voucher:pay", "Record and correct voucher payments"],
   ],
   interview: [
     ["interview:read", "View interviews"],
@@ -128,6 +133,7 @@ const PERMISSIONS: Record<string, [key: string, description: string][]> = {
     ["self:leave_read", "View my own leave balance and requests"],
     ["notification:read", "Receive my notifications"],
     ["self:task", "See and work on my own tasks"],
+    ["self:form", "Fill in my forms"],
   ],
 };
 

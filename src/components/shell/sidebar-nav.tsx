@@ -27,7 +27,7 @@ export function SidebarNav({ items, variant, onNavigate }: { items: NavItem[]; v
               .filter((i) => i.section === section)
               .map((item) => {
                 const Icon = NAV_ICONS[item.key];
-                const active = isActivePath(pathname, item.href);
+                const active = isActivePath(pathname, item.href, items.map((i) => i.href));
                 const link = (
                   <Link
                     href={item.href}
