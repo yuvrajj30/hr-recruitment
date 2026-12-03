@@ -12,6 +12,7 @@ import { parse } from "dotenv";
 import { generateStandardShifts, removeOldAttendanceDeviceData, runLeaveHousekeeping } from "@/lib/attendance/retention";
 import { createDb } from "@/lib/db";
 import { EnvError } from "@/lib/env";
+import { runFormHousekeeping } from "@/lib/forms/housekeeping";
 import { maintenanceSecretsIn, parseMaintenanceEnv } from "@/lib/maintenance-env";
 import { runCandidateRetention } from "@/lib/recruitment/retention";
 import { runTaskHousekeeping } from "@/lib/tasks/housekeeping";
@@ -53,6 +54,9 @@ async function main() {
     // Tasks: deadline reminders (nothing is deleted).
     const tasks = await runTaskHousekeeping(db);
     console.log(tasks === null ? "Tasks: not installed on this database yet." : `Sent ${tasks.reminders} task reminder(s).`);
+    // Forms: open work whose filler left is marked for HR, and form files nobody refers to (older than 24 hours) are deleted.
+    const forms = await runFormHousekeeping(db, getFileStorage());
+    console.log(forms === null ? "Forms: not installed on this database yet." : `Deleted ${forms.filesRemoved} unused form file(s).`);
   } finally {
     await db.$disconnect();
   }
