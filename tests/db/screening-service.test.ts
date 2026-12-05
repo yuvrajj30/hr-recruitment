@@ -159,6 +159,27 @@ describe.skipIf(!enabled)("screening services (test database)", { timeout: 120_0
     expect(audit).not.toMatch(/Pune|coffee|cert\.pdf/);
   });
 
+  it("a candidate who corrects their answers several times is not locked out", async () => {
+    const c = await w.candidate("a", "UNDER_REVIEW", "Gita");
+    const { link } = await sendScreeningForm(staffDeps(), ctx.ahr, { applicationId: c.app, templateId: await w.screeningTemplate("a"), days: 7 });
+    const addr = ip();
+    // Answers refused by the page's own checks do not use up the 5 submits.
+    for (let i = 0; i < 6; i++) expect((await submitLink(linkDeps(), tokenOf(link), addr, { years: 99 })).ok).toBe(false);
+    expect(await submitLink(linkDeps(), tokenOf(link), addr, ANSWERS)).toEqual({ ok: true });
+  });
+
+  it("a file cleared by the daily job gets a message under its question", async () => {
+    const c = await w.candidate("a", "UNDER_REVIEW", "Hema");
+    const { link } = await sendScreeningForm(staffDeps(), ctx.ahr, { applicationId: c.app, templateId: await w.screeningTemplate("a"), days: 7 });
+    const t = tokenOf(link);
+    const f = await uploadToLink(linkDeps(), t, ip(), "cert", upload(pdf()));
+    await w.raw.query(`DELETE FROM form_upload_stage WHERE id = $1`, [f]); // as housekeeping does after 24 hours
+    const r = await submitLink(linkDeps(), t, ip(), { ...ANSWERS, cert: [f] });
+    expect(r.ok).toBe(false);
+    expect(r.ok ? "" : r.fieldErrors.cert).toMatch(/upload it again/);
+    expect((await openLink(linkDeps(), t, ip())).state).toBe("open");
+  });
+
   it("the link is counted per address: too many opens are refused", async () => {
     const c = await w.candidate("a", "UNDER_REVIEW", "Farah");
     const { link } = await sendScreeningForm(staffDeps(), ctx.ahr, { applicationId: c.app, templateId: await w.screeningTemplate("a"), days: 7 });

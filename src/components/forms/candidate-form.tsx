@@ -59,7 +59,9 @@ export function CandidateForm({ token, fields, staged, formToken, trapField }: {
   const remove = (key: string, id: string) => {
     startUpload(async () => {
       const r = await unstageAction(token, id);
-      if (!r.ok) return setFileErrors((e) => ({ ...e, [key]: r.message ?? "" }));
+      // Taken off the answer either way: a file the server no longer has (cleared after 24 hours) must still be
+      // removable here, and a staged file left out of the answers is deleted when the form is sent.
+      setFileErrors((e) => ({ ...e, [key]: r.ok || /not found/i.test(r.message ?? "") ? "" : (r.message ?? "") }));
       setAnswers((a) => ({ ...a, [key]: (Array.isArray(a[key]) ? (a[key] as string[]) : []).filter((x) => x !== id) }));
     });
   };

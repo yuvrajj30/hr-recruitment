@@ -88,15 +88,26 @@ export async function unstageFromLink(deps: LinkDeps, token: string, ipAddress: 
   await deps.storage.remove(key).catch(() => undefined);
 }
 
+export const FILE_EXPIRED_MESSAGE = "A file you added earlier has expired. Remove it and upload it again.";
+
 // Checks the answers with the full rules first (a message per question), then submits; the database checks them again
-// against the link's pinned version. Staged files the answers do not use are removed afterwards.
+// against the link's pinned version. Staged files the answers do not use are removed afterwards. Reading the form
+// counts as an "open"; only answers that pass the page's own checks use up one of the few submits, so a candidate
+// correcting their answers is not locked out.
 export async function submitLink(deps: LinkDeps, token: string, ipAddress: string | null, answers: Record<string, unknown>): Promise<LinkSubmitResult> {
-  if (!(await allowed(deps, token, ipAddress, "submit"))) throw invalid(RATE_LIMITED_MESSAGE);
+  if (!(await allowed(deps, token, ipAddress, "open"))) throw invalid(RATE_LIMITED_MESSAGE);
   const v = await view(deps, token);
   if (v.state !== "open") throw invalid(FORM_DB_MESSAGES[v.state === "expired" ? "form_link_expired" : "form_link_unavailable"]!);
   const counts = Object.fromEntries(Object.entries(answers).map(([k, x]) => [k, Array.isArray(x) ? x.length : 0]));
   const fieldErrors = validateAnswers(v.fields, answers, counts);
+  // Uploads are kept for 24 hours; one cleared since the page was opened gets a message under its question.
+  const staged = new Set(v.staged.map((f) => `${f.fieldKey}:${f.id}`));
+  for (const f of v.fields) {
+    const ids = f.type === "FILE_UPLOAD" ? answers[f.key] : undefined;
+    if (!fieldErrors[f.key] && Array.isArray(ids) && ids.some((id) => !staged.has(`${f.key}:${String(id)}`))) fieldErrors[f.key] = FILE_EXPIRED_MESSAGE;
+  }
   if (Object.keys(fieldErrors).length) return { ok: false, fieldErrors };
+  if (!(await allowed(deps, token, ipAddress, "submit"))) throw invalid(RATE_LIMITED_MESSAGE);
   const leftover = await run(async () => (await candidateFormDb(deps.db, token).$queryRaw<{ leftover_keys: string[] }[]>`SELECT * FROM app_rform_submit(${JSON.stringify(answers)}::jsonb)`)[0]!.leftover_keys);
   for (const key of leftover ?? []) await deps.storage.remove(key).catch(() => undefined);
   return { ok: true };
