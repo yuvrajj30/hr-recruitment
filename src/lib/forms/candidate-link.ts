@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { databaseMessage } from "@/lib/attendance/rules";
 import type { Db } from "@/lib/db";
 import { candidateFormDb } from "@/lib/db-context";
+import { PRIVACY_NOTICE_VERSION } from "@/lib/recruitment/privacy-rules";
 import { invalid, RecruitmentError } from "@/lib/recruitment/errors";
 import { type FileStorage, newStorageKey } from "@/lib/recruitment/storage";
 import { hashIdentifier } from "@/lib/security/tokens";
@@ -10,6 +11,7 @@ import { checkEvidence } from "@/lib/tasks/evidence";
 import { type FieldDef, validateAnswers } from "./fields";
 import type { Upload } from "./internal";
 import { FORM_DB_MESSAGES, formRefusal } from "./messages";
+import { candidateCode, rateAddress } from "./screening-rules";
 
 // Form Builder, step 4: the candidate's side of a screening link (/f/<token>), with no sign-in. Everything goes through
 // the candidate_form database context: the raw token travels in app.form_token, and only the app_rform_* functions answer,
@@ -27,7 +29,10 @@ export type LinkSubmitResult = { ok: true } | { ok: false; fieldErrors: Record<s
 
 export const RATE_LIMITED_MESSAGE = "Too many attempts from your connection. Wait a few minutes and try again.";
 
-const addressHash = (secret: string, ip: string | null) => (ip ? hashIdentifier(`form-address:${ip}`, secret) : null);
+const addressHash = (secret: string, ip: string | null) => {
+  const address = rateAddress(ip); // IPv6 counted per /64
+  return address ? hashIdentifier(`form-address:${address}`, secret) : null;
+};
 
 async function allowed(deps: LinkDeps, token: string, ip: string | null, action: "open" | "upload" | "submit"): Promise<boolean> {
   const [row] = await candidateFormDb(deps.db, token).$queryRaw<{ ok: boolean }[]>`SELECT app_rform_allowed(${action}, ${addressHash(deps.secret, ip)}) AS ok`;
@@ -37,8 +42,9 @@ async function allowed(deps: LinkDeps, token: string, ip: string | null, action:
 function friendly(error: unknown): Error {
   if (error instanceof RecruitmentError) return error;
   const msg = databaseMessage(error);
-  const code = msg ? formRefusal(msg) : null;
-  if (!code) return error as Error;
+  const refused = msg ? formRefusal(msg) : null;
+  if (!refused) return error as Error;
+  const code = candidateCode(refused);
   if (code === "not_found") return invalid("That file was not found. Reload the page.");
   if (code === "form_file_kind") return invalid(FORM_DB_MESSAGES.form_file_not_allowed!);
   return invalid(FORM_DB_MESSAGES[code]!);
@@ -70,6 +76,9 @@ export async function uploadToLink(deps: LinkDeps, token: string, ipAddress: str
   if (!(await allowed(deps, token, ipAddress, "upload"))) throw invalid(RATE_LIMITED_MESSAGE);
   const check = checkEvidence(file, file.bytes);
   if (!check.ok) throw invalid(check.message);
+  // Nothing is written to disk for a link that is not open (the database checks again, under its locks).
+  const v = await view(deps, token);
+  if (v.state !== "open") throw invalid(FORM_DB_MESSAGES[v.state === "expired" ? "form_link_expired" : "form_link_unavailable"]!);
   const key = newStorageKey("screening", deps.now);
   await deps.storage.put(key, file.bytes);
   try {
@@ -108,7 +117,7 @@ export async function submitLink(deps: LinkDeps, token: string, ipAddress: strin
   }
   if (Object.keys(fieldErrors).length) return { ok: false, fieldErrors };
   if (!(await allowed(deps, token, ipAddress, "submit"))) throw invalid(RATE_LIMITED_MESSAGE);
-  const leftover = await run(async () => (await candidateFormDb(deps.db, token).$queryRaw<{ leftover_keys: string[] }[]>`SELECT * FROM app_rform_submit(${JSON.stringify(answers)}::jsonb)`)[0]!.leftover_keys);
+  const leftover = await run(async () => (await candidateFormDb(deps.db, token).$queryRaw<{ leftover_keys: string[] }[]>`SELECT * FROM app_rform_submit(${JSON.stringify(answers)}::jsonb, ${PRIVACY_NOTICE_VERSION})`)[0]!.leftover_keys);
   for (const key of leftover ?? []) await deps.storage.remove(key).catch(() => undefined);
   return { ok: true };
 }

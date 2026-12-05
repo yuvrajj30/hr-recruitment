@@ -35,8 +35,8 @@ describe.skipIf(!enabled)("screening link races (test database)", { timeout: 120
     await w.raw.query("BEGIN");
     await w.raw.query(`SELECT 1 FROM applications WHERE id = $1 FOR UPDATE`, [c.app]);
     const answers = JSON.stringify({ ...ANSWERS, cert: [f] });
-    const one = w.run(w.rt, { token: s.token }, `SELECT * FROM app_rform_submit($1::jsonb)`, [answers]);
-    const two = w.run(w.rt2, { token: s.token }, `SELECT * FROM app_rform_submit($1::jsonb)`, [answers]);
+    const one = w.run(w.rt, { token: s.token }, `SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [answers]);
+    const two = w.run(w.rt2, { token: s.token }, `SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [answers]);
     await wait(500);
     await w.raw.query("COMMIT");
     const results = await Promise.all([one, two]);
@@ -56,7 +56,7 @@ describe.skipIf(!enabled)("screening link races (test database)", { timeout: 120
     const c1 = await w.candidate("a", "UNDER_REVIEW", "First");
     const s1 = await w.send("a", c1.app, tpl);
     await begin(w.rt2, { token: s1.token });
-    await w.rt2.query(`SELECT * FROM app_rform_submit($1::jsonb)`, [JSON.stringify(ANSWERS)]);
+    await w.rt2.query(`SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [JSON.stringify(ANSWERS)]);
     const close1 = w.as("a", "hr", reject, [c1.app]);
     await wait(500);
     await w.rt2.query("COMMIT");
@@ -69,7 +69,7 @@ describe.skipIf(!enabled)("screening link races (test database)", { timeout: 120
     const s2 = await w.send("a", c2.app, tpl);
     await begin(w.rt2, "hr");
     await w.rt2.query(reject, [c2.app]);
-    const submit2 = w.link(s2.token, `SELECT * FROM app_rform_submit($1::jsonb)`, [JSON.stringify(ANSWERS)]);
+    const submit2 = w.link(s2.token, `SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [JSON.stringify(ANSWERS)]);
     await wait(500);
     await w.rt2.query("COMMIT");
     const r2 = await submit2;
@@ -86,7 +86,7 @@ describe.skipIf(!enabled)("screening link races (test database)", { timeout: 120
       SELECT * FROM app_remove_candidate_core('${w.o.a.org}', '${w.o.a.user.hr}', '${c.oc}', now(), 'staff');`;
     const writers = {
       upload: (token: string) => upload(token),
-      submit: (token: string) => w.link(token, `SELECT * FROM app_rform_submit($1::jsonb)`, [JSON.stringify(ANSWERS)]),
+      submit: (token: string) => w.link(token, `SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [JSON.stringify(ANSWERS)]),
     };
 
     for (const kind of ["upload", "submit"] as const) {
@@ -97,7 +97,7 @@ describe.skipIf(!enabled)("screening link races (test database)", { timeout: 120
         if (kind === "upload") {
           await w.rt2.query(`SELECT app_rform_upload('cert', $1, 'c.pdf', 'application/pdf', 100, $2)`, [`screening/2026/${randomUUID()}`, sha(randomUUID())]);
         } else {
-          await w.rt2.query(`SELECT * FROM app_rform_submit($1::jsonb)`, [JSON.stringify(ANSWERS)]);
+          await w.rt2.query(`SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [JSON.stringify(ANSWERS)]);
         }
         const removal = w.raw.query(`${removalSql(c)} COMMIT;`).then(() => undefined, (e: Error) => e.message);
         await wait(500);

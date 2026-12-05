@@ -143,7 +143,7 @@ describe.skipIf(!enabled)("timestamps and time zones (test database)", () => {
     expect(await lookupInvitation(db, token)).not.toBeNull();
     await raw.query(`UPDATE staff_invitations SET created_at = now() - interval '8 days', expires_at = now() - interval '1 second' WHERE id = $1`, [inv.id]);
     expect(await lookupInvitation(db, token)).toBeNull();
-    await expect(acceptInvitation({ db, now: new Date(), timings, client: { ipAddress: null, userAgent: null } }, token, { name: "Late", password: "Long-Enough-Pass-77", confirmPassword: "Long-Enough-Pass-77" })).rejects.toMatchObject({ code: "invalid" });
+    await expect(acceptInvitation({ db, now: new Date(), timings, client: { ipAddress: null, userAgent: null }, authSecret: "s".repeat(40) }, token, { name: "Late", password: "Long-Enough-Pass-77", confirmPassword: "Long-Enough-Pass-77" })).rejects.toMatchObject({ code: "invalid" });
   });
 
   it("accepts public applications right up to the job's deadline (app and database agree)", async () => {
@@ -178,7 +178,7 @@ describe.skipIf(!enabled)("timestamps and time zones (test database)", () => {
     const w = await world();
     const now = new Date();
     const inv = await createInvitation({ db, now, writeAudit: w.writeAudit, client: { ipAddress: null, userAgent: null }, appOrigin: "https://x.test" }, w.ctx, { email: `join-${rnd()}@${DOMAIN}`, name: "Joiner", role: "EMPLOYEE" });
-    const accepted = await acceptInvitation({ db, now, timings, client: { ipAddress: null, userAgent: null } }, inv.link.split("/invite/")[1]!, { name: "Joiner", password: "Long-Enough-Pass-77", confirmPassword: "Long-Enough-Pass-77" });
+    const accepted = await acceptInvitation({ db, now, timings, client: { ipAddress: null, userAgent: null }, authSecret: "s".repeat(40) }, inv.link.split("/invite/")[1]!, { name: "Joiner", password: "Long-Enough-Pass-77", confirmPassword: "Long-Enough-Pass-77" });
     const joiner = await owner.user.findUniqueOrThrow({ where: { id: accepted.userId } });
     const ctx: AuthContext = { ...w.ctx, user: { id: joiner.id, email: joiner.email, name: joiner.name, isPlatformAdmin: false }, roleKeys: ["EMPLOYEE"], permissions: new Set(ROLE_PERMISSIONS.EMPLOYEE) };
     bindSessionToken(ctx, accepted.sessionToken); // the session created by accepting the invitation

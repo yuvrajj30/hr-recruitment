@@ -14,7 +14,10 @@ import { EMPTY_FORM_STATE } from "@/lib/recruitment/form-state";
 
 const EMPTY_SEND: SendState = EMPTY_FORM_STATE;
 
-export function ScreeningSender({ applicationId, templates }: { applicationId: string; templates: { id: string; title: string }[] }) {
+// openIds: the links still waiting for the candidate. A link cancelled (or used) since it was created is no longer shown.
+export function ScreeningSender({ applicationId, templates, openIds }: {
+  applicationId: string; templates: { id: string; title: string }[]; openIds: string[];
+}) {
   const [state, formAction, pending] = useActionState(sendScreeningAction, EMPTY_SEND);
   const [copied, setCopied] = useState(false);
   const formId = useId();
@@ -52,7 +55,7 @@ export function ScreeningSender({ applicationId, templates }: { applicationId: s
         <Button type="submit" size="md" loading={pending}>Create link</Button>
       </form>
       {state.message && <Alert tone="danger">{state.message}</Alert>}
-      {state.link && (
+      {state.link && state.assignmentId && openIds.includes(state.assignmentId) && (
         <div className="space-y-1.5 rounded-[10px] border border-border bg-surface-muted p-3">
           <Label htmlFor={linkId}>Link for the candidate</Label>
           <div className="flex gap-2">
