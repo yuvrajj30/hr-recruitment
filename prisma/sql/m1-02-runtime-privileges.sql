@@ -1,8 +1,20 @@
 -- ============================================================================
 -- CHANGE B, PART 2 of 2: say exactly what hr_runtime may do inside the database.
 -- Run as the OWNER account (hr_app), connected to hr_recruitment.
--- Safe to run again: granting something that is already granted changes nothing.
+-- ONE-TIME SET-UP ONLY, before the first migration. Do NOT run it again on a database that has migrations: the
+-- blanket GRANT below would give hr_runtime back rights that later migrations took away on purpose (password hashes,
+-- creating sessions, changing roles and permissions, many module tables). The block below refuses in that case.
+-- (Audit 5 Dec 2026; the checks of the intended rights are in scripts/verify-db-roles.ts.)
 -- ============================================================================
+
+DO $$
+BEGIN
+  IF to_regclass('public._prisma_migrations') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM "_prisma_migrations" WHERE "migration_name" = '20261116010000_security_hardening') THEN
+    RAISE EXCEPTION 'm1-02 is a one-time set-up script; this database already has the security hardening migration. Do not re-run it.';
+  END IF;
+END
+$$;
 
 -- Let it see the tables' schema ("public"). It gets no right to create anything there.
 GRANT USAGE ON SCHEMA public TO hr_runtime;

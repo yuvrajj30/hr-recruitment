@@ -14,8 +14,8 @@ import { hashToken, isWellFormedToken } from "@/lib/security/tokens";
 import { acceptInvitation, LINK_NOT_VALID } from "@/lib/users/accept";
 
 // Accepting an invitation. Public (the person has no session yet), so everything is checked here and
-// again in the database. Attempts per link are limited, so an "existing account" password cannot be
-// guessed through an invitation link.
+// again in the database. Attempts per link are limited here, and an existing account's password check also counts
+// against the sign-in limit for that email (src/lib/users/accept.ts), so new links give no fresh guesses.
 
 const globalForLimit = globalThis as unknown as { __hrInviteLimiter?: RateLimiter };
 const limiter = () => (globalForLimit.__hrInviteLimiter ??= createRateLimiter(8, 15 * 60_000));
@@ -36,6 +36,7 @@ export async function acceptInvitationAction(token: string, _prev: FormState, fo
         now,
         timings: rt.timings,
         client: { ipAddress: getClientIp(h, { hops: rt.trustedProxyHops, header: rt.clientIpHeader }), userAgent: h.get("user-agent") },
+        authSecret: rt.authSecret,
       },
       token,
       {

@@ -55,8 +55,25 @@ async function main() {
     if (names.includes("_prisma_migrations")) {
       add("runtime has no access to _prisma_migrations", !(await priv("_prisma_migrations", "SELECT")) && !(await priv("_prisma_migrations", "INSERT")));
     }
-    const normal = ["users", "sessions", "organizations", "job_openings"].filter((n) => names.includes(n));
-    for (const t of normal) add(`runtime can read and write ${t}`, (await priv(t, "SELECT")) && (await priv(t, "INSERT")) && (await priv(t, "UPDATE")) && (await priv(t, "DELETE")));
+    // What the security_hardening migration (20261116010000) intends; checked so the expected state is the hardened one.
+    const col = async (table: string, column: string, p: string) =>
+      (await runtime.query("SELECT has_column_privilege(current_user, $1, $2, $3) AS v", [`public."${table}"`, column, p])).rows[0].v as boolean;
+    if (names.includes("users")) {
+      add("runtime cannot read password hashes", !(await col("users", "password_hash", "SELECT")));
+      add("runtime cannot add, change or delete users directly",
+        !(await priv("users", "INSERT")) && !(await priv("users", "UPDATE")) && !(await priv("users", "DELETE")));
+    }
+    if (names.includes("sessions")) add("runtime cannot create sessions directly", !(await priv("sessions", "INSERT")));
+    if (names.includes("organizations")) {
+      add("runtime cannot create or delete organizations", !(await priv("organizations", "INSERT")) && !(await priv("organizations", "DELETE")));
+    }
+    for (const t of ["roles", "permissions", "role_permissions"].filter((n) => names.includes(n))) {
+      add(`runtime cannot change ${t}`, !(await priv(t, "INSERT")) && !(await priv(t, "UPDATE")) && !(await priv(t, "DELETE")));
+    }
+    if (names.includes("job_openings")) {
+      add("runtime can read and write job_openings", (await priv("job_openings", "SELECT")) && (await priv("job_openings", "INSERT"))
+        && (await priv("job_openings", "UPDATE")) && (await priv("job_openings", "DELETE")));
+    }
 
     const schema = (await runtime.query("SELECT has_schema_privilege(current_user,'public','CREATE') AS c")).rows[0].c as boolean;
     add("runtime cannot create objects in the public schema", !schema);

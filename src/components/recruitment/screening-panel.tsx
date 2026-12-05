@@ -61,7 +61,7 @@ export function ScreeningPanel({ applicationId, items, templates, canSend, canRe
 }) {
   return (
     <div className="space-y-4">
-      {canSend && templates && <ScreeningSender applicationId={applicationId} templates={templates} />}
+      {canSend && templates && <ScreeningSender applicationId={applicationId} templates={templates} openIds={items.filter((i) => i.state === "open").map((i) => i.assignmentId)} />}
       {items.length === 0 ? (
         <p className="text-[13px] text-fg-muted">No screening form has been sent for this application.</p>
       ) : (

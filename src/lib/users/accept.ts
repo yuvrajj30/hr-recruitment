@@ -1,10 +1,11 @@
 import "server-only";
 import type { SessionTimings } from "@/lib/auth/config";
 import { computeInitialDeadlines } from "@/lib/auth/deadlines";
+import { discardAttempt, evaluateThrottle, markAttemptSucceeded, recordAttemptStart } from "@/lib/auth/throttle";
 import { isRoleKey, type RoleKey } from "@/lib/auth/roles";
 import type { Db } from "@/lib/db";
 import { validateNewPassword } from "@/lib/security/password";
-import { generateSessionToken, hashToken, isWellFormedToken } from "@/lib/security/tokens";
+import { generateSessionToken, hashIdentifier, hashToken, isWellFormedToken } from "@/lib/security/tokens";
 import { conflict, invalid } from "@/lib/recruitment/errors";
 
 // Accepting an invitation link (the person is not signed in yet).
@@ -64,6 +65,7 @@ export type AcceptDeps = {
   now: Date;
   timings: SessionTimings;
   client: { ipAddress: string | null; userAgent: string | null };
+  authSecret: string; // keys the email hash of the sign-in limit (same as at sign-in)
 };
 
 export type AcceptInput = { name?: string; password: string; confirmPassword?: string };
@@ -106,6 +108,19 @@ export async function acceptInvitation(deps: AcceptDeps, token: unknown, input: 
   // its sender, checks the password of an existing account (or stores the new account's password as a
   // bcrypt hash), adds the membership with the invited role, marks the invitation as used, creates the
   // person's session and writes the audit record. The app's database account cannot do any of these itself.
+  // An existing account's password is checked here, so it shares the sign-in limit for that email (5 failures in 15
+  // minutes, src/lib/auth/throttle.ts): new links from whoever sent the invitation give no fresh tries.
+  let attemptId: string | null = null;
+  if (view.accountExists) {
+    const identifierHash = hashIdentifier(view.email.trim().toLowerCase(), deps.authSecret);
+    attemptId = await recordAttemptStart(deps.db, { identifierHash, ipAddress: deps.client.ipAddress, now: deps.now });
+    const decision = await evaluateThrottle(deps.db, { identifierHash, ipAddress: deps.client.ipAddress, now: deps.now, ownAttemptId: attemptId });
+    if (decision.blocked) {
+      await discardAttempt(deps.db, attemptId);
+      throw invalid(`Too many attempts for this account. Wait ${Math.ceil(decision.retryAfterSeconds / 60)} minutes and try again.`);
+    }
+  }
+
   const sessionToken = generateSessionToken();
   const { expiresAt, absoluteExpiresAt } = computeInitialDeadlines(deps.now, deps.timings);
   try {
@@ -114,6 +129,7 @@ export async function acceptInvitation(deps: AcceptDeps, token: unknown, input: 
         ${hashToken(sessionToken)}, ${expiresAt}::timestamptz, ${absoluteExpiresAt}::timestamptz, ${deps.now}::timestamptz,
         ${deps.client.ipAddress}::text, ${deps.client.userAgent}::text)`;
     if (!accepted) throw invalid(LINK_NOT_VALID);
+    if (attemptId) await markAttemptSucceeded(deps.db, attemptId);
     return { sessionToken, absoluteExpiresAt, organizationId: accepted.organization_id, userId: accepted.user_id };
   } catch (error) {
     throw refusal(error) ?? error;

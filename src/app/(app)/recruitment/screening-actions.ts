@@ -11,7 +11,7 @@ import type { FormState } from "@/lib/recruitment/form-state";
 // returned to this one response only and shown once; it is never stored or logged. The services and the database
 // check the permission (form:assign), the organisation and the application again.
 
-export type SendState = FormState & { link?: string };
+export type SendState = FormState & { link?: string; assignmentId?: string };
 
 export async function sendScreeningAction(prev: SendState, formData: FormData): Promise<SendState> {
   const applicationId = singleString(formData, "applicationId");
@@ -19,15 +19,15 @@ export async function sendScreeningAction(prev: SendState, formData: FormData): 
   const days = Number(singleString(formData, "days") ?? LINK_DAYS.default);
   if (!applicationId) return { message: "That application was not found.", fieldErrors: {} };
   if (!templateId) return { message: "Check the highlighted fields.", fieldErrors: { templateId: "Choose a form." } };
-  let link: string;
+  let sent: { link: string; assignmentId: string };
   try {
     const { ctx, deps } = await signedInAction();
-    link = (await sendScreeningForm({ ...deps, appOrigin: getAuthRuntime().appOrigin }, ctx, { applicationId, templateId, days })).link;
+    sent = await sendScreeningForm({ ...deps, appOrigin: getAuthRuntime().appOrigin }, ctx, { applicationId, templateId, days });
   } catch (error) {
     return actionFailure(error, "screening.send");
   }
   refresh();
-  return { message: null, fieldErrors: {}, done: (prev.done ?? 0) + 1, link };
+  return { message: null, fieldErrors: {}, done: (prev.done ?? 0) + 1, link: sent.link, assignmentId: sent.assignmentId };
 }
 
 export async function cancelScreeningAction(prev: FormState, formData: FormData): Promise<FormState> {

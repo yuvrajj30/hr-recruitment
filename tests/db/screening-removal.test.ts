@@ -29,7 +29,7 @@ describe.skipIf(!enabled)("screening forms: removal and housekeeping (test datab
     const docKey = skey();
     const up = await w.link(s.token, `SELECT app_rform_upload('cert', $1, 'cert.pdf', 'application/pdf', 100, $2)::text AS id`, [docKey, sha(docKey)]);
     expect(up.error).toBeUndefined();
-    const r = await w.link(s.token, `SELECT * FROM app_rform_submit($1::jsonb)`, [JSON.stringify({ ...ANSWERS, cert: [up.rows[0]!.id] })]);
+    const r = await w.link(s.token, `SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [JSON.stringify({ ...ANSWERS, cert: [up.rows[0]!.id] })]);
     expect(r.error).toBeUndefined();
     expect((await w.as(k, "hr", `UPDATE applications SET stage = 'REJECTED', stage_changed_at = now() WHERE id = $1`, [c.app])).error).toBeUndefined();
     const doc = (await w.raw.query(`SELECT id FROM candidate_documents WHERE storage_key = $1`, [docKey])).rows[0].id as string;

@@ -11,6 +11,7 @@ import { ROLE_PERMISSIONS, type RoleKey } from "@/lib/auth/roles";
 import { createDb, type Db } from "@/lib/db";
 import { openLink, submitLink, unstageFromLink, uploadToLink } from "@/lib/forms/candidate-link";
 import { applicationScreening, cancelScreeningLink, screeningTemplates, sendScreeningForm } from "@/lib/forms/screening";
+import { PRIVACY_NOTICE_VERSION } from "@/lib/recruitment/privacy-rules";
 import { createLocalStorage } from "@/lib/recruitment/storage";
 import { enabled, runtimeUrl, sha, type K, type Who, World } from "./screening-helper";
 import { giveSession } from "./session-helper";
@@ -178,6 +179,28 @@ describe.skipIf(!enabled)("screening services (test database)", { timeout: 120_0
     expect(r.ok).toBe(false);
     expect(r.ok ? "" : r.fieldErrors.cert).toMatch(/upload it again/);
     expect((await openLink(linkDeps(), t, ip())).state).toBe("open");
+  });
+
+  it("the submission records the privacy notice version shown when the candidate sends it", async () => {
+    const c = await w.candidate("a", "UNDER_REVIEW", "Indu");
+    const { link, assignmentId } = await sendScreeningForm(staffDeps(), ctx.ahr, { applicationId: c.app, templateId: await w.screeningTemplate("a"), days: 7 });
+    await w.raw.query(`UPDATE form_assignments SET notice_version = '2020-01-1' WHERE id = $1`, [assignmentId]); // the notice changed since
+    expect(await submitLink(linkDeps(), tokenOf(link), ip(), ANSWERS)).toEqual({ ok: true });
+    const row = (await w.raw.query(`SELECT notice_version FROM form_submissions WHERE assignment_id = $1`, [assignmentId])).rows[0];
+    expect(row.notice_version).toBe(PRIVACY_NOTICE_VERSION);
+  });
+
+  it("an upload to a link that is not open writes nothing to disk", async () => {
+    const puts: string[] = [];
+    const store = createLocalStorage(storeDir);
+    const counting = { ...store, put: async (key: string, bytes: Uint8Array) => { puts.push(key); return store.put(key, bytes); } };
+    const deps = { ...linkDeps(), storage: counting };
+    await expect(uploadToLink(deps, "A".repeat(43), ip(), "cert", upload(pdf()))).rejects.toThrow(/isn't available/);
+    const c = await w.candidate("a", "UNDER_REVIEW", "Jaya");
+    const { link, assignmentId } = await sendScreeningForm(staffDeps(), ctx.ahr, { applicationId: c.app, templateId: await w.screeningTemplate("a"), days: 7 });
+    await cancelScreeningLink(staffDeps(), ctx.ahr, assignmentId);
+    await expect(uploadToLink(deps, tokenOf(link), ip(), "cert", upload(pdf()))).rejects.toThrow(/isn't available/);
+    expect(puts).toEqual([]);
   });
 
   it("the link is counted per address: too many opens are refused", async () => {

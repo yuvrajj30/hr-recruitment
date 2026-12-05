@@ -371,7 +371,7 @@ Every function that writes recruitment form data locks rows in the same order as
 
 **Grants discipline (applies to the whole milestone)**
 - Every migration that creates or reshapes a table ends with `REVOKE INSERT, UPDATE, DELETE, TRUNCATE … FROM hr_runtime`.
-- `prisma/sql/m1-02-runtime-privileges.sql` and `db:verify-roles` repeat these revokes, so a re-run can't undo them.
+- `prisma/sql/m1-02-runtime-privileges.sql` repeats the form revokes, but it is a one-time set-up script and now refuses to run on a migrated database (audit 5 Dec 2026). `db:verify-roles` checks the hardened rights (no password hashes, no direct sessions/roles writes), not every form revoke; the DB test below covers the form tables.
 - A DB test scans `information_schema.table_privileges` for every form table.
 
 ### 6.2 Who fills them in, and what a filler can see

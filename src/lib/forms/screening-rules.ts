@@ -48,3 +48,24 @@ export function linkState(a: { status: string; tokenExpiresAt: Date }, now: Date
   if (a.status === "EXPIRED" || a.tokenExpiresAt.getTime() <= now.getTime()) return "expired";
   return "open";
 }
+
+// The address a visitor's attempts are counted under. One IPv6 subscriber usually holds a whole /64, so counting each
+// IPv6 address apart would let one person rotate through millions of them; IPv4 (and IPv4 written as IPv6) stays whole.
+export function rateAddress(ip: string | null): string | null {
+  if (!ip) return null;
+  const a = ip.trim().toLowerCase();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a);
+  if (mapped) return mapped[1]!;
+  if (!a.includes(":")) return a;
+  const [head = "", tail = ""] = a.split("::");
+  const left = head ? head.split(":") : [];
+  const right = a.includes("::") ? (tail ? tail.split(":") : []) : [];
+  const groups = a.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+// What the candidate is told for a database refusal. A removal race must not tell the link holder that the candidate's
+// data was removed (HR wording); they see the plain "not available".
+export function candidateCode(code: string): string {
+  return code === "candidate_removed" ? "form_link_unavailable" : code;
+}

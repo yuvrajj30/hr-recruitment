@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type FieldDef, parseTemplateInput, publishProblems } from "@/lib/forms/fields";
 import { hashLinkToken, newLinkToken } from "@/lib/forms/link-token";
-import { LINK_DAYS, linkState, SENSITIVE_SAMPLES, sensitiveProblem } from "@/lib/forms/screening-rules";
+import { candidateCode, LINK_DAYS, linkState, rateAddress, SENSITIVE_SAMPLES, sensitiveProblem } from "@/lib/forms/screening-rules";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/recruitment/privacy-rules";
 
 const f = (o: Partial<FieldDef> & Pick<FieldDef, "key" | "type">): FieldDef =>
@@ -66,5 +66,19 @@ describe("candidate screening forms", () => {
 
   it("uses the December privacy notice", () => {
     expect(PRIVACY_NOTICE_VERSION).toBe("2026-12-1");
+  });
+
+  it("counts IPv6 visitors by their /64 network, IPv4 by the whole address", () => {
+    expect(rateAddress("203.0.113.7")).toBe("203.0.113.7");
+    expect(rateAddress("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(rateAddress("2001:DB8:1:2:ffff:1:2:3")).toBe("2001:db8:1:2::/64");
+    expect(rateAddress("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(rateAddress("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(rateAddress(null)).toBeNull();
+  });
+
+  it("never tells the candidate that their data was removed", () => {
+    expect(candidateCode("candidate_removed")).toBe("form_link_unavailable");
+    expect(candidateCode("form_link_used")).toBe("form_link_used");
   });
 });

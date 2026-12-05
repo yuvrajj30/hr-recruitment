@@ -169,7 +169,7 @@ describe.skipIf(!enabled)("screening forms (test database)", { timeout: 120_000 
       w.link(token, `SELECT app_rform_upload($1, $2, 'cert.pdf', $3, $4, $5)::text AS id`,
         [field, o.key ?? skey(), o.mime ?? "application/pdf", o.size ?? 1000, sha(randomUUID())]);
     const unstage = (token: string, id: string) => w.link(token, `SELECT app_rform_unstage($1::uuid) AS key`, [id]);
-    const submit = (token: string, answers: Record<string, unknown>) => w.link(token, `SELECT * FROM app_rform_submit($1::jsonb)`, [JSON.stringify(answers)]);
+    const submit = (token: string, answers: Record<string, unknown>) => w.link(token, `SELECT * FROM app_rform_submit($1::jsonb, '2026-12-1')`, [JSON.stringify(answers)]);
     const allowed = (token: string, action: string, address: string | null) =>
       w.link(token, `SELECT app_rform_allowed($1, $2) AS ok`, [action, address]).then((r) => { expect(r.error).toBeUndefined(); return r.rows[0]!.ok as boolean; });
     const ANSWERS = { permit: true, city: "Pune", why: "I like coffee.", mail: "asha@example.test", phone: "+91 98000 00000",
@@ -194,6 +194,11 @@ describe.skipIf(!enabled)("screening forms (test database)", { timeout: 120_000 
       // The candidate takes one back; a third is left staged and unused.
       expect((await unstage(s.token, f2.rows[0]!.id as string)).rows[0]!.key).toMatch(/^screening\//);
       const f3 = await upload(s.token);
+      // The notice version the candidate saw is required and checked like the one given at send.
+      for (const bad of [null, "", "x".repeat(41)]) {
+        const r = await w.link(s.token, `SELECT * FROM app_rform_submit($1::jsonb, $2)`, [JSON.stringify({ ...ANSWERS, cert: [f1.rows[0]!.id] }), bad]);
+        expect(r.error, String(bad)).toMatch(/form_bad_link/);
+      }
       const sub = await submit(s.token, { ...ANSWERS, cert: [f1.rows[0]!.id] });
       expect(sub.error).toBeUndefined();
       const leftover = sub.rows[0]!.leftover_keys as string[];
@@ -240,7 +245,7 @@ describe.skipIf(!enabled)("screening forms (test database)", { timeout: 120_000 
       // Staff functions refuse the link context, and link functions refuse staff.
       expect((await w.link(s.token, `SELECT app_rform_send($1::uuid, $1::uuid, $2, 7, 'x')`, [c.app, newToken().hash])).error).toBeDefined();
       expect((await w.as("a", "hr", `SELECT * FROM app_rform_open()`)).error).toMatch(/not allowed/);
-      expect((await w.as("a", "hr", `SELECT * FROM app_rform_submit('{}')`)).error).toMatch(/not allowed/);
+      expect((await w.as("a", "hr", `SELECT * FROM app_rform_submit('{}', '2026-12-1')`)).error).toMatch(/not allowed/);
     });
 
     it("a link works for its own assignment only, and returns nothing about another", async () => {

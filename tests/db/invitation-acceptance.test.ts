@@ -70,7 +70,7 @@ describe.skipIf(!enabled)("accepting invitations (test database)", () => {
     const entries: AuditEntry[] = [];
     const writeAudit = async (_db: unknown, e: AuditEntry) => void entries.push(e);
     const userDeps: UserDeps = { db, now, writeAudit, client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://hr.example.test" };
-    const acceptDeps: AcceptDeps = { db, now, timings, client: { ipAddress: "203.0.113.7", userAgent: "vitest" } };
+    const acceptDeps: AcceptDeps = { db, now, timings, client: { ipAddress: "203.0.113.7", userAgent: "vitest" }, authSecret: "s".repeat(40) };
     // Each with a real, live session: the database works out who is asking from it.
     const sa = await giveSession(owner, ctx(admin, "SUPER_ADMIN", saMember.id));
     const hr = await giveSession(owner, ctx(hrUser, "HR_MANAGER", hrMember.id));
@@ -177,6 +177,21 @@ describe.skipIf(!enabled)("accepting invitations (test database)", () => {
     expect(ok.organizationId).toBe(w.org.id);
     const audit = await owner.auditLog.findMany({ where: { organizationId: w.org.id, action: "invitation.accepted" } });
     expect(audit.at(-1)).toMatchObject({ metadata: { role: "HR_MANAGER", newAccount: false } });
+  });
+
+  it("an existing account's password tried through invitation links counts against the sign-in limit for that email", async () => {
+    const w = await world();
+    const email = `guess-${rnd()}@${DOMAIN}`;
+    await owner.user.create({ data: { email, name: "Guess Target", passwordHash: await hashPassword(GOOD) } });
+    // Fresh links do not give fresh tries: the limit belongs to the email (5 failures in 15 minutes), as at sign-in.
+    for (let i = 0; i < 5; i++) {
+      const inv = await w.invite(email);
+      await expect(acceptInvitation(w.acceptDeps, inv.token, { password: `Wrong-Password-${i}` })).rejects.toMatchObject({ fieldErrors: { password: expect.any(String) } });
+    }
+    const last = await w.invite(email);
+    await expect(acceptInvitation(w.acceptDeps, last.token, { password: GOOD })).rejects.toThrow(/Too many/);
+    const member = await owner.organizationMember.findFirst({ where: { organizationId: w.org.id, user: { email } } });
+    expect(member).toBeNull();
   });
 
   it("refuses the database functions' misuse directly, without any application code", async () => {
