@@ -36,7 +36,7 @@ async function NewFormContent() {
       <FormsNav active="new" canManage />
       <Card>
         <CardBody>
-          <TemplateDetailsForm initial={{ title: "", description: "", purpose: "OUTLET_AUDIT", starter: "HR_ASSIGNS", subject: "OUTLET", review: "HR_REVIEW" }} />
+          <TemplateDetailsForm initial={{ title: "", description: "", family: "INTERNAL", purpose: "OUTLET_AUDIT", starter: "HR_ASSIGNS", subject: "OUTLET", review: "HR_REVIEW" }} />
         </CardBody>
       </Card>
     </div>

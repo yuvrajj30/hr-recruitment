@@ -3,7 +3,8 @@
 
 export const FORM_DB_MESSAGES: Record<string, string> = {
   not_found: "That form was not found. It may have been deleted.",
-  form_family_not_available: "Recruitment forms are not available yet. Choose an internal form.",
+  form_family_not_available: "This kind of recruitment form is not available yet. Choose a screening form or an internal form.",
+  form_sensitive_question: "Candidate forms can't ask about date of birth, identity numbers or health.",
   form_archived: "This form is archived. Restore it before changing it.",
   form_not_archived: "This form is not archived.",
   form_published_cannot_delete: "A form that has been published cannot be deleted, because its versions are kept. Archive it instead.",
@@ -16,7 +17,7 @@ export const FORM_DB_MESSAGES: Record<string, string> = {
   form_voucher_fields_missing: "A payment voucher form needs one required field for each of: amount, date spent, what it was for, category and receipt. A sign-off voucher form needs a required “what it was for” field.",
   voucher_mode_locked: "This voucher form is published, so whether it needs payment can no longer change. Make a new form instead.",
   voucher_mode_fixed: "Whether this voucher is paid was fixed when it was started.",
-  form_field_not_allowed: "Résumé uploads belong to recruitment forms. Use a photo or PDF field instead.",
+  form_field_not_allowed: "That kind of question is not allowed on this form. Candidate forms can't have ratings, amounts or résumé uploads, and internal forms can't have résumé uploads.",
   form_title_invalid: "Enter a title of up to 120 characters.",
   form_bad_option: "A choice field needs between 1 and 30 choices, each with a label.",
   form_bad_config: "One of the fields has settings that do not fit its type. Check the fields and try again.",
@@ -50,6 +51,15 @@ export const FORM_DB_MESSAGES: Record<string, string> = {
   own_form: "You cannot review a form you filled in, or a check about yourself. Another reviewer must do it.",
   reason_required: "Give a reason.",
   text_too_long: "Keep it to 1000 characters.",
+  // Candidate screening links (step 4; migrations 20261204000200 and 20261204000300).
+  form_link_unavailable: "This link isn't available. It may have been used already, cancelled or expired. Ask the company for a new link if you still need one.",
+  form_link_expired: "This link has expired. Ask the company for a new link if you still need one.",
+  form_link_used: "This form has already been submitted. Thank you.",
+  application_closed: "This application is closed, so screening forms can no longer be sent or filled in.",
+  candidate_removed: "This candidate's personal data has been removed.",
+  form_file_kind: "That kind of file is not allowed for this question.",
+  form_file_limit: "That file goes over a limit: 5 MB per file, the number of files the question allows, and 15 MB for the whole form. Remove a file first.",
+  form_bad_link: "Choose how many days the link stays open: 1 to 30.",
   form_bad_settings: "These form settings do not fit together. Only voucher forms are approved, and vouchers are always started by staff.",
 };
 

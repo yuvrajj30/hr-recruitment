@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { type InternalPurpose, PURPOSE_LABELS } from "@/lib/forms/fields";
+import { type FormPurpose, isRecruitmentPurpose, PURPOSE_LABELS } from "@/lib/forms/fields";
 import type { TemplateStatus } from "@/lib/forms/templates";
 
 // Small display pieces for the Form Builder screens (server components; plain values only).
@@ -37,8 +37,8 @@ export function StatusBadge({ status }: { status: TemplateStatus }) {
   return <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>;
 }
 
-export function PurposeBadge({ purpose }: { purpose: InternalPurpose }) {
-  return <Badge tone="accent">{PURPOSE_LABELS[purpose]}</Badge>;
+export function PurposeBadge({ purpose }: { purpose: FormPurpose }) {
+  return <Badge tone="accent">{isRecruitmentPurpose(purpose) ? `Candidate · ${PURPOSE_LABELS[purpose]}` : PURPOSE_LABELS[purpose]}</Badge>;
 }
 
 // "v2" or "v2 · unpublished changes" or "Not published yet".

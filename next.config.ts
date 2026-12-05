@@ -1,13 +1,16 @@
 import type { NextConfig } from "next";
-import { securityHeaders } from "./src/lib/security/headers";
+import { routeHeaders } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   // Security headers, including the Content-Security-Policy, on every response (pages, API routes, files).
   async headers() {
     const mode = { isDev: process.env.NODE_ENV === "development", isProduction: process.env.NODE_ENV === "production" };
-    return [{ source: "/:path*", headers: securityHeaders(mode) }];
+    return routeHeaders(mode);
   },
   poweredByHeader: false,
+  // Development only: the dev server would otherwise print a screening link's token (the /f/<token> path, and the
+  // token passed to the link page's Server Actions). The token must never be logged (Form Builder design 5.2).
+  logging: { serverFunctions: false, incomingRequests: { ignore: [/^\/f\//, /\/\/[^/]+\/f\//] } },
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

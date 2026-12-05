@@ -16,6 +16,14 @@ describe("proxy gate", () => {
     expect(gate("/invite/abc", false)).toEqual({ kind: "allow" });
     expect(gate("/invite", false).kind).toBe("redirect");
     expect(gate("/invites/abc", false).kind).toBe("redirect");
+  });
+
+  it("/f/<token> is public; /fx and /forms stay protected", () => {
+    expect(gate("/f/abcDEF_-0123456789abcdefghijklmnopqrstuvwxy", false)).toEqual({ kind: "allow" });
+    expect(gate("/f", false).kind).toBe("redirect");
+    expect(gate("/fx/abc", false).kind).toBe("redirect");
+    expect(gate("/forms", false).kind).toBe("redirect");
+    expect(gate("/forms/new", false).kind).toBe("redirect");
     expect(gate("/recruitment/applications", false).kind).toBe("redirect");
     expect(gate("/recruitment/candidates/x", false).kind).toBe("redirect");
   });

@@ -7,7 +7,7 @@ import type { Db } from "@/lib/db";
 import { staffDb } from "@/lib/db-context";
 import { conflict, invalid, notFound, RecruitmentError } from "@/lib/recruitment/errors";
 import {
-  type FieldDef, type FieldType, type FormFamily, type InternalPurpose, publishProblems, type Review, type Starter, type Subject, type TemplateInput,
+  type FieldDef, type FieldType, type FormFamily, type FormPurpose, RECRUITMENT_PURPOSES, publishProblems, type Review, type Starter, type Subject, type TemplateDetails, type TemplateInput,
 } from "./fields";
 import { FORM_DB_MESSAGES, formRefusal } from "./messages";
 
@@ -47,22 +47,22 @@ async function audit(deps: FormDeps, tx: Tx, ctx: AuthContext, organizationId: s
 // Shapes handed to the screens (plain values)
 // ---------------------------------------------------------------------------
 export type TemplateListItem = {
-  id: string; title: string; purpose: InternalPurpose; status: TemplateStatus; currentVersion: number | null; hasUnpublishedChanges: boolean;
+  id: string; title: string; family: FormFamily; purpose: FormPurpose; status: TemplateStatus; currentVersion: number | null; hasUnpublishedChanges: boolean;
   fieldCount: number; updatedAt: Date;
 };
 export type VersionInfo = { id: string; number: number; publishedAt: Date; publishedBy: string | null };
 export type TemplateDetail = TemplateListItem & {
-  description: string | null; family: FormFamily; starter: Starter; subject: Subject; review: Review; fields: FieldDef[]; versions: VersionInfo[];
+  description: string | null; starter: Starter | null; subject: Subject | null; review: Review | null; fields: FieldDef[]; versions: VersionInfo[];
   // Field keys used by any published version: answers are matched by them, so the editor keeps them fixed.
   publishedKeys: string[];
 };
 
 const listSelect = {
-  id: true, title: true, purpose: true, status: true, hasUnpublishedChanges: true, updatedAt: true,
+  id: true, title: true, family: true, purpose: true, status: true, hasUnpublishedChanges: true, updatedAt: true,
   currentVersion: { select: { number: true } }, _count: { select: { fields: true } },
 } satisfies Prisma.FormTemplateSelect;
 const toListItem = (t: Prisma.FormTemplateGetPayload<{ select: typeof listSelect }>): TemplateListItem => ({
-  id: t.id, title: t.title, purpose: t.purpose as InternalPurpose, status: t.status as TemplateStatus, currentVersion: t.currentVersion?.number ?? null,
+  id: t.id, title: t.title, family: t.family as FormFamily, purpose: t.purpose as FormPurpose, status: t.status as TemplateStatus, currentVersion: t.currentVersion?.number ?? null,
   hasUnpublishedChanges: t.hasUnpublishedChanges, fieldCount: t._count.fields, updatedAt: t.updatedAt,
 });
 
@@ -74,6 +74,10 @@ const toFieldDef = (r: FieldRow): FieldDef => ({
 });
 const fieldSelect = { key: true, label: true, description: true, type: true, required: true, options: true, config: true } satisfies Prisma.FormFieldSelect;
 
+// The builder's templates: every internal one, and the candidate screening ones (step 4). Recruitment templates of other
+// purposes (an initial application form, interview evaluations) are not built here yet.
+const BUILDER_TEMPLATES = { OR: [{ family: "INTERNAL" }, { family: "RECRUITMENT", purpose: { in: [...RECRUITMENT_PURPOSES] } }] } satisfies Prisma.FormTemplateWhereInput;
+
 // ---------------------------------------------------------------------------
 // Reading (form:read)
 // ---------------------------------------------------------------------------
@@ -81,7 +85,7 @@ export async function listTemplates(rawDb: Db, ctx: AuthContext, filter: { statu
   requirePermission(ctx, "form:read");
   const organizationId = requireOrganizationId(ctx);
   const rows = await staffDb(rawDb, ctx).formTemplate.findMany({
-    where: { organizationId, family: "INTERNAL", status: filter.status === "ARCHIVED" ? "ARCHIVED" : { in: ["DRAFT", "PUBLISHED"] } },
+    where: { organizationId, ...BUILDER_TEMPLATES, status: filter.status === "ARCHIVED" ? "ARCHIVED" : { in: ["DRAFT", "PUBLISHED"] } },
     orderBy: [{ updatedAt: "desc" }], take: 500, select: listSelect,
   });
   return rows.map(toListItem);
@@ -92,7 +96,7 @@ export async function getTemplate(rawDb: Db, ctx: AuthContext, id: string): Prom
   const organizationId = requireOrganizationId(ctx);
   if (!isUuid(id)) throw notFound("That form");
   const t = await staffDb(rawDb, ctx).formTemplate.findFirst({
-    where: { id, organizationId, family: "INTERNAL" },
+    where: { id, organizationId, ...BUILDER_TEMPLATES },
     select: {
       ...listSelect, description: true, family: true, starter: true, subject: true, review: true,
       fields: { orderBy: [{ position: "asc" }, { key: "asc" }], select: fieldSelect },
@@ -101,8 +105,8 @@ export async function getTemplate(rawDb: Db, ctx: AuthContext, id: string): Prom
   });
   if (!t) throw notFound("That form");
   return {
-    ...toListItem(t), description: t.description, family: t.family as FormFamily, starter: t.starter as Starter, subject: t.subject as Subject,
-    review: t.review as Review, fields: t.fields.map(toFieldDef),
+    ...toListItem(t), description: t.description, starter: t.starter as Starter | null, subject: t.subject as Subject | null,
+    review: t.review as Review | null, fields: t.fields.map(toFieldDef),
     versions: t.versions.map((v) => ({ id: v.id, number: v.number, publishedAt: v.publishedAt, publishedBy: v.publishedBy?.name ?? null })),
     publishedKeys: [...new Set(t.versions.flatMap((v) => (Array.isArray(v.fields) ? (v.fields as FieldRow[]) : []).map((f) => f.key)))],
   };
@@ -114,7 +118,7 @@ export async function getVersionFields(rawDb: Db, ctx: AuthContext, templateId: 
   const organizationId = requireOrganizationId(ctx);
   if (!isUuid(templateId)) throw notFound("That form");
   const db = staffDb(rawDb, ctx);
-  const t = await db.formTemplate.findFirst({ where: { id: templateId, organizationId, family: "INTERNAL" }, select: { title: true } });
+  const t = await db.formTemplate.findFirst({ where: { id: templateId, organizationId, ...BUILDER_TEMPLATES }, select: { title: true } });
   if (!t) throw notFound("That form");
   if (version === null) {
     const rows = await db.formField.findMany({ where: { organizationId, templateId }, orderBy: [{ position: "asc" }, { key: "asc" }], select: fieldSelect });
@@ -134,7 +138,7 @@ export async function createTemplate(deps: FormDeps, ctx: AuthContext, input: Te
   const organizationId = requireOrganizationId(ctx);
   return run(() => staffDb(deps.db, ctx).$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      SELECT app_form_create_template(${input.title}, ${input.description}, 'INTERNAL', ${input.purpose}::"FormPurpose", ${input.starter},
+      SELECT app_form_create_template(${input.title}, ${input.description}, ${input.family}, ${input.purpose}::"FormPurpose", ${input.starter},
         ${input.subject}, ${input.review})::text AS id`;
     const id = rows[0]!.id;
     await audit(deps, tx, ctx, organizationId, "form.template_created", id, { purpose: input.purpose });
@@ -142,7 +146,7 @@ export async function createTemplate(deps: FormDeps, ctx: AuthContext, input: Te
   }));
 }
 
-export async function updateTemplate(deps: FormDeps, ctx: AuthContext, id: string, input: Omit<TemplateInput, "purpose">): Promise<void> {
+export async function updateTemplate(deps: FormDeps, ctx: AuthContext, id: string, input: TemplateDetails): Promise<void> {
   requirePermission(ctx, "form:manage");
   const organizationId = requireOrganizationId(ctx);
   if (!isUuid(id)) throw notFound("That form");
@@ -172,13 +176,13 @@ export async function publishTemplate(deps: FormDeps, ctx: AuthContext, id: stri
   return run(async () => {
     const db = staffDb(deps.db, ctx);
     const t = await db.formTemplate.findFirst({
-      where: { id, organizationId, family: "INTERNAL" },
+      where: { id, organizationId, ...BUILDER_TEMPLATES },
       select: { purpose: true, review: true, fields: { orderBy: [{ position: "asc" }, { key: "asc" }], select: fieldSelect }, versions: { select: { fields: true } } },
     });
     if (!t) throw notFound("That form");
     const publishedTypes: Record<string, FieldType> = {};
     for (const v of t.versions) for (const fld of (Array.isArray(v.fields) ? v.fields : []) as FieldRow[]) publishedTypes[fld.key] ??= fld.type as FieldType;
-    const problems = publishProblems(t.fields.map(toFieldDef), t.purpose as InternalPurpose, publishedTypes, t.review as Review);
+    const problems = publishProblems(t.fields.map(toFieldDef), t.purpose as FormPurpose, publishedTypes, (t.review ?? undefined) as Review | undefined);
     if (problems.length) throw invalid(problems.join(" "));
     return db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ n: number }[]>`SELECT app_form_publish(${id}::uuid) AS n`;

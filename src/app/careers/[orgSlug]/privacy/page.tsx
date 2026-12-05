@@ -73,8 +73,16 @@ async function Notice({ params }: { params: Promise<{ orgSlug: string }> }) {
               <li>Your resume, and where you heard about the job.</li>
               <li>The job you applied for, when you applied, your application reference number, and how your application progresses.</li>
               <li>Notes {who}&apos;s HR staff add while considering your application.</li>
+              <li>
+                If {who}&apos;s HR staff send you a screening form by link: your answers and any photos or PDFs you upload with it. They are kept with your
+                application, only the same HR staff can see them, and they are removed with the rest of your application (see &quot;How long we keep it&quot;).
+              </li>
             </ul>
-            <p>We do not ask for your date of birth, and we do not record your IP address or browser when you apply.</p>
+            <p>
+              We do not ask for your date of birth, identity numbers or health information, and we do not record your IP address or browser when you apply.
+              When you open a screening form link, a coded fingerprint of your connection&apos;s address is kept only to stop the link
+              being misused, and a daily clean-up deletes it, usually within about a day.
+            </p>
           </Section>
 
           <Section title="Why we use it">
@@ -92,7 +100,8 @@ async function Notice({ params }: { params: Promise<{ orgSlug: string }> }) {
             <p>
               If you are not hired, your personal details and resume are removed {months} month{months === 1 ? "" : "s"} after your last application with{" "}
               {who} was closed. Copies in security backups are deleted within a further {BACKUP_RETENTION_DAYS} days. What remains is only a record that an
-              application was made and how far it got, with nothing that identifies you.
+              application was made and how far it got, and any yes/no answers to screening questions (kept only for counts), with
+              nothing that identifies you.
             </p>
             <p>If you are hired, your details become part of your employee records.</p>
           </Section>

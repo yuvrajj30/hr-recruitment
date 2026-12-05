@@ -30,6 +30,9 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "form_templates", "form_fields"
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "internal_form_assignments", "internal_form_submissions", "internal_form_revisions",
   "internal_form_files", "internal_form_events" FROM hr_runtime;
 REVOKE ALL ON TABLE "form_counters" FROM hr_runtime;
+-- Form Builder step 4 (migration 20261204000000_screening_tables): staged candidate uploads and link rate events are
+-- used only by the app_rform_* functions; the app account holds nothing on them.
+REVOKE ALL ON TABLE "form_upload_stage", "form_link_rate_events" FROM hr_runtime;
 -- Form Builder step 3 (migration 20261130000200_vouchers_tables): voucher approvals and payments are READ-ONLY for the app.
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE "voucher_approvals", "voucher_payments" FROM hr_runtime;
 

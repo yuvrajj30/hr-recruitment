@@ -116,7 +116,7 @@ async function FormContent({ params }: { params: Promise<{ templateId: string }>
           </div>
         </CardHeader>
         <CardBody>
-          <FieldEditor templateId={t.id} initial={t.fields} voucher={t.purpose === "VOUCHER"} review={t.review} readOnly={!editable} publishedKeys={t.publishedKeys} />
+          <FieldEditor templateId={t.id} initial={t.fields} voucher={t.purpose === "VOUCHER"} review={t.review ?? "NONE"} readOnly={!editable} publishedKeys={t.publishedKeys} />
         </CardBody>
       </Card>
 
@@ -128,13 +128,17 @@ async function FormContent({ params }: { params: Promise<{ templateId: string }>
           <CardBody>
             {editable ? (
               <TemplateDetailsForm templateId={t.id}
-                initial={{ title: t.title, description: t.description ?? "", purpose: t.purpose, starter: t.starter, subject: t.subject, review: t.review }} />
+                initial={{ title: t.title, description: t.description ?? "", family: t.family, purpose: t.purpose, starter: t.starter, subject: t.subject, review: t.review }} />
             ) : (
-              <dl className="space-y-2 text-[13px]">
-                <div><dt className="text-fg-muted">Who starts it</dt><dd className="text-fg">{STARTER_LABELS[t.starter]}</dd></div>
-                <div><dt className="text-fg-muted">About</dt><dd className="text-fg">{SUBJECT_LABELS[t.subject]}</dd></div>
-                <div><dt className="text-fg-muted">Review</dt><dd className="text-fg">{REVIEW_LABELS[t.review]}</dd></div>
-              </dl>
+              t.starter && t.subject && t.review ? (
+                <dl className="space-y-2 text-[13px]">
+                  <div><dt className="text-fg-muted">Who starts it</dt><dd className="text-fg">{STARTER_LABELS[t.starter]}</dd></div>
+                  <div><dt className="text-fg-muted">About</dt><dd className="text-fg">{SUBJECT_LABELS[t.subject]}</dd></div>
+                  <div><dt className="text-fg-muted">Review</dt><dd className="text-fg">{REVIEW_LABELS[t.review]}</dd></div>
+                </dl>
+              ) : (
+                <p className="text-[13px] text-fg-muted">A candidate fills it in, through a private link HR sends from the application.</p>
+              )
             )}
           </CardBody>
         </Card>

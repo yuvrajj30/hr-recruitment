@@ -15,6 +15,9 @@ import type { Db } from "@/lib/db";
 //             session up (it stores only the token's fingerprint) and takes the user and organisation from it.
 //             A user id or organisation stated by the application is not read at all, so it cannot be forged.
 //   - public: `app.mode` = 'public_apply' and `app.org_id` = the job's organisation (anonymous by nature).
+//   - candidate_form: `app.mode` = 'candidate_form' and `app.form_token` = the raw token of a screening link (Form
+//             Builder step 4). No table is readable in this mode; only the app_rform_* functions answer, for that one
+//             link, which they find by the token's hash. No organisation is sent.
 //   - maintenance: `app.mode` = 'maintenance', no person and no organisation. No table is readable in this mode;
 //             it can only call the few housekeeping functions that check for it (the retention job).
 //   - a single query            -> a small two-step transaction: [set_config, the query]
@@ -25,7 +28,8 @@ import type { Db } from "@/lib/db";
 export type DbContext =
   | { mode: "staff"; sessionToken: string }
   | { mode: "public_apply"; organizationId: string | null }
-  | { mode: "maintenance" };
+  | { mode: "maintenance" }
+  | { mode: "candidate_form"; formToken: string };
 
 type Scoped = { base: Db; context: DbContext };
 const SCOPES = new WeakMap<object, Scoped>();
@@ -38,7 +42,8 @@ type RawCapable = Pick<Db, "$executeRaw">;
 const setContext = (client: RawCapable, c: DbContext) =>
   client.$executeRaw`SELECT set_config('app.mode', ${c.mode}, true),
                             set_config('app.session_token', ${c.mode === "staff" ? c.sessionToken : ""}, true),
-                            set_config('app.org_id', ${c.mode === "public_apply" ? (c.organizationId ?? "") : ""}, true)`;
+                            set_config('app.org_id', ${c.mode === "public_apply" ? (c.organizationId ?? "") : ""}, true),
+                            set_config('app.form_token', ${c.mode === "candidate_form" ? c.formToken : ""}, true)`;
 
 export function withDbContext(db: Db, context: DbContext): Db {
   const base = baseDb(db);
@@ -109,4 +114,10 @@ export function publicApplyDb(db: Db, organizationId: string | null = null): Db 
 // Scheduled housekeeping with no person behind it (see src/lib/recruitment/retention.ts).
 export function maintenanceDb(db: Db): Db {
   return withDbContext(db, { mode: "maintenance" });
+}
+
+// A candidate holding a screening link (/f/<token>). A token of an impossible length is sent as empty, so it finds
+// nothing (the database checks the format again).
+export function candidateFormDb(db: Db, formToken: string): Db {
+  return withDbContext(db, { mode: "candidate_form", formToken: formToken.length <= 64 ? formToken : "" });
 }
