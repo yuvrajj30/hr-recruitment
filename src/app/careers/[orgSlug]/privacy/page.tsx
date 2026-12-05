@@ -73,8 +73,16 @@ async function Notice({ params }: { params: Promise<{ orgSlug: string }> }) {
               <li>Your resume, and where you heard about the job.</li>
               <li>The job you applied for, when you applied, your application reference number, and how your application progresses.</li>
               <li>Notes {who}&apos;s HR staff add while considering your application.</li>
+              <li>
+                If {who}&apos;s HR staff send you a screening form by link: your answers and any photos or PDFs you upload with it. They are kept with your
+                application, only the same HR staff can see them, and they are kept and removed in the same way as the rest of your application.
+              </li>
             </ul>
-            <p>We do not ask for your date of birth, and we do not record your IP address or browser when you apply.</p>
+            <p>
+              We do not ask for your date of birth, identity numbers or health information, and we do not record your IP address or browser when you apply.
+              When you open a screening form link, a coded fingerprint of your connection&apos;s address is kept for about a day at most, only to stop the link
+              being misused.
+            </p>
           </Section>
 
           <Section title="Why we use it">

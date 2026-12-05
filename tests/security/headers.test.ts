@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, securityHeaders } from "@/lib/security/headers";
+import { contentSecurityPolicy, routeHeaders, securityHeaders } from "@/lib/security/headers";
 
 const directives = (csp: string) => Object.fromEntries(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k!, v]));
 const PROD = { isDev: false, isProduction: true };
@@ -36,5 +36,13 @@ describe("security headers", () => {
     expect(csp["script-src"]).toContain("'unsafe-eval'");
     expect(csp["connect-src"]).toEqual(["'self'", "ws:", "wss:"]);
     expect(csp["upgrade-insecure-requests"]).toBeUndefined();
+  });
+
+  it("the form link pages send no-referrer and no-store", () => {
+    const routes = routeHeaders(PROD);
+    expect(routes[0]!.source).toBe("/:path*");
+    const f = routes.find((r) => r.source === "/f/:path*")!;
+    expect(routes.indexOf(f)).toBeGreaterThan(0); // after the global entry, so it wins
+    expect(f.headers).toEqual(expect.arrayContaining([{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }]));
   });
 });

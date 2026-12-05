@@ -27,7 +27,7 @@ type Who = "sa" | "hr" | "emp" | "hrB";
 
 const f = (o: Partial<FieldDef> & Pick<FieldDef, "key" | "type">): FieldDef => ({ label: o.key, description: null, required: false, options: null, config: {}, ...o });
 const AUDIT_FIELDS: FieldDef[] = [f({ key: "intro", label: "Before you start", type: "SECTION" }), f({ key: "floor_clean", label: "Floor clean?", type: "YES_NO", required: true })];
-const AUDIT_INPUT = { title: "Opening checklist", description: "Every morning.", purpose: "OUTLET_AUDIT" as const, starter: "HR_ASSIGNS" as const, subject: "OUTLET" as const, review: "HR_REVIEW" as const };
+const AUDIT_INPUT = { title: "Opening checklist", description: "Every morning.", family: "INTERNAL" as const, purpose: "OUTLET_AUDIT" as const, starter: "HR_ASSIGNS" as const, subject: "OUTLET" as const, review: "HR_REVIEW" as const };
 
 describe.skipIf(!enabled)("form template service (test database)", { timeout: 90_000 }, () => {
   let owner: Db;
@@ -134,7 +134,7 @@ describe.skipIf(!enabled)("form template service (test database)", { timeout: 90
   });
 
   it("explains why a form cannot be published, and turns database refusals into messages", async () => {
-    const voucher = await createTemplate(deps(), ctx.hr, { title: "Petty cash", description: null, purpose: "VOUCHER", starter: "STAFF_STARTS", subject: "OUTLET", review: "APPROVAL" });
+    const voucher = await createTemplate(deps(), ctx.hr, { title: "Petty cash", description: null, family: "INTERNAL", purpose: "VOUCHER", starter: "STAFF_STARTS", subject: "OUTLET", review: "APPROVAL" });
     await saveFields(deps(), ctx.hr, voucher, [f({ key: "amount", type: "AMOUNT", required: true, config: { role: "voucher_amount" } })]);
     const err = await publishTemplate(deps(), ctx.hr, voucher).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(RecruitmentError);
@@ -157,5 +157,18 @@ describe.skipIf(!enabled)("form template service (test database)", { timeout: 90
     await expect(saveFields(deps(), ctx.hrB, id, AUDIT_FIELDS)).rejects.toMatchObject({ code: "not_found" });
     await expect(publishTemplate(deps(), ctx.hrB, id)).rejects.toMatchObject({ code: "not_found" });
     expect((await listTemplates(db, ctx.hrB, {})).some((x) => x.id === id)).toBe(false);
+  });
+  it("HR builds a candidate screening form; it is listed with its family, and a sensitive question gets a clear message", async () => {
+    const id = await createTemplate(deps(), ctx.hr, { title: "HR screening", description: null, family: "RECRUITMENT", purpose: "HR_SCREENING", starter: null, subject: null, review: null });
+    await saveFields(deps(), ctx.hr, id, [f({ key: "permit", label: "Do you have a work permit?", type: "YES_NO", required: true })]);
+    await publishTemplate(deps(), ctx.hr, id);
+    const t = await getTemplate(db, ctx.hr, id);
+    expect(t).toMatchObject({ family: "RECRUITMENT", purpose: "HR_SCREENING", status: "PUBLISHED", starter: null, subject: null, review: null });
+    expect((await listTemplates(db, ctx.hr, {})).find((x) => x.id === id)).toMatchObject({ family: "RECRUITMENT" });
+    expect((await getVersionFields(db, ctx.hr, id, 1)).fields).toHaveLength(1);
+    await expect(saveFields(deps(), ctx.hr, id, [f({ key: "dob", label: "Date of birth", type: "DATE" })]))
+      .rejects.toMatchObject({ code: "invalid", message: expect.stringMatching(/date of birth, identity numbers or health/) });
+    await saveFields(deps(), ctx.hr, id, [f({ key: "r", label: "Rate yourself", type: "RATING" })]);
+    await expect(publishTemplate(deps(), ctx.hr, id)).rejects.toMatchObject({ code: "invalid", message: expect.stringMatching(/ratings, amounts or résumé/) });
   });
 });

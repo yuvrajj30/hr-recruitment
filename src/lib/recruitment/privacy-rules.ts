@@ -6,7 +6,8 @@ export const MINIMUM_APPLICANT_AGE = 18;
 
 // Which privacy notice an application was made under (stored with every application).
 // "2026-11-2": the full notice page, the age confirmation, and no IP address recorded.
-export const PRIVACY_NOTICE_VERSION = "2026-11-2";
+// "2026-12-1": adds screening forms sent by HR (answers and files, seen by HR only, removed with the candidate).
+export const PRIVACY_NOTICE_VERSION = "2026-12-1";
 
 // Database backups that may contain a removed candidate are deleted after this many days.
 export const BACKUP_RETENTION_DAYS = 30;

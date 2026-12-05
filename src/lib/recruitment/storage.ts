@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 // Private file storage for candidate documents.
@@ -20,6 +20,9 @@ export interface FileStorage {
   // retention job): a wrong folder would make every deletion "succeed" on files that are not there. Returns the
   // resolved location for the job's log. Optional: in-memory stores used by tests need no check.
   verifyRoot?(): Promise<string>;
+  // Keys of the files in one top folder ("screening") last written before `before`, for the daily sweep of files no
+  // database row refers to (Form Builder step 4, Ruling R6). Optional: in-memory stores used by tests need none.
+  listOlder?(folder: string, before: Date): Promise<string[]>;
 }
 
 // Written into the storage folder with the first upload; the retention job refuses to delete files in a folder
@@ -27,11 +30,12 @@ export interface FileStorage {
 export const STORAGE_MARKER = ".cafeos-storage";
 
 // "resumes/2026/0193c1e2-....": a folder per year, then a random id. No extension, no original name.
-export function newStorageKey(folder: "resumes" | "documents" | "tasks" | "forms", now: Date): string {
+export function newStorageKey(folder: "resumes" | "documents" | "tasks" | "forms" | "screening", now: Date): string {
   return `${folder}/${now.getUTCFullYear()}/${randomUUID()}`;
 }
 
-const KEY_PATTERN = /^(resumes|documents|tasks|forms)\/\d{4}\/[0-9a-f-]{36}$/;
+const KEY_PATTERN = /^(resumes|documents|tasks|forms|screening)\/\d{4}\/[0-9a-f-]{36}$/;
+const FOLDER_PATTERN = /^(resumes|documents|tasks|forms|screening)$/;
 
 export function createLocalStorage(rootDir: string): FileStorage {
   const root = path.resolve(rootDir);
@@ -60,6 +64,24 @@ export function createLocalStorage(rootDir: string): FileStorage {
     },
     async remove(key) {
       await rm(resolve(key), { force: true });
+    },
+    async listOlder(folder, before) {
+      if (!FOLDER_PATTERN.test(folder)) throw new Error("invalid storage folder");
+      const keys: string[] = [];
+      const years = await readdir(path.join(root, folder)).catch((e: { code?: string }) => {
+        if (e.code === "ENOENT") return [] as string[];
+        throw e;
+      });
+      for (const year of years) {
+        if (!/^\d{4}$/.test(year)) continue;
+        for (const name of await readdir(path.join(root, folder, year))) {
+          const key = `${folder}/${year}/${name}`;
+          if (!KEY_PATTERN.test(key)) continue;
+          const st = await stat(path.join(root, folder, year, name)).catch(() => null);
+          if (st?.isFile() && st.mtime.getTime() < before.getTime()) keys.push(key);
+        }
+      }
+      return keys;
     },
     async verifyRoot() {
       const isThere = async (p: string, dir: boolean) => stat(p).then((st) => (dir ? st.isDirectory() : st.isFile()), () => false);

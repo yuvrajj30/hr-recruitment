@@ -8,20 +8,24 @@ import { FormMessage, SelectField, TextField } from "@/components/attendance/for
 import { Button } from "@/components/ui/button";
 import { Label, Textarea } from "@/components/ui/input";
 import {
-  FORM_LIMITS, INTERNAL_PURPOSES, type InternalPurpose, isVoucherReview, PURPOSE_LABELS, REVIEW_LABELS, REVIEWS, type Review, STARTER_LABELS, STARTERS,
-  type Starter, SUBJECT_LABELS, SUBJECTS, type Subject,
+  type FormFamily, type FormPurpose, FORM_LIMITS, INTERNAL_PURPOSES, isVoucherReview, PURPOSE_LABELS, RECRUITMENT_PURPOSES, REVIEW_LABELS, REVIEWS,
+  type Review, STARTER_LABELS, STARTERS, type Starter, SUBJECT_LABELS, SUBJECTS, type Subject,
 } from "@/lib/forms/fields";
 import { EMPTY_FORM_STATE, type FormState } from "@/lib/recruitment/form-state";
 
 // The template forms: plain forms posting to Server Actions; the server and the database decide. Props are plain values.
 
-export type DetailValues = { title: string; description: string; purpose: InternalPurpose; starter: Starter; subject: Subject; review: Review };
+export type DetailValues = {
+  title: string; description: string; family: FormFamily; purpose: FormPurpose; starter: Starter | null; subject: Subject | null; review: Review | null;
+};
 
 export function TemplateDetailsForm({ templateId, initial }: { templateId?: string; initial: DetailValues }) {
   const [state, action, pending] = useActionState(templateId ? updateTemplateAction : createTemplateAction, EMPTY_FORM_STATE);
-  const v = (k: keyof DetailValues) => state.values?.[k] ?? initial[k];
-  const [purpose, setPurpose] = useState<InternalPurpose>(initial.purpose);
+  const v = (k: keyof DetailValues): string => state.values?.[k] ?? initial[k] ?? "";
+  const [family, setFamily] = useState<FormFamily>(initial.family);
+  const [purpose, setPurpose] = useState<FormPurpose>(initial.purpose);
   const voucher = purpose === "VOUCHER";
+  const candidate = family === "RECRUITMENT";
   const e = state.fieldErrors;
   return (
     <form action={action} className="space-y-4">
@@ -32,6 +36,14 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
         <Textarea id="f-description" name="description" defaultValue={v("description")} maxLength={FORM_LIMITS.descriptionMax} rows={2} />
         {e.description && <p className="text-xs font-medium text-danger">{e.description}</p>}
       </div>
+      <input type="hidden" name="family" value={family} />
+      {!templateId && (
+        <SelectField label="Who fills it in?" name="filler" value={family}
+          onChange={(ev) => { const f = ev.target.value as FormFamily; setFamily(f); setPurpose(f === "RECRUITMENT" ? "HR_SCREENING" : "OUTLET_AUDIT"); }}>
+          <option value="INTERNAL">Staff (audits, checks, vouchers, general forms)</option>
+          <option value="RECRUITMENT">A candidate, through a private link</option>
+        </SelectField>
+      )}
       {templateId ? (
         <>
           <input type="hidden" name="purpose" value={purpose} />
@@ -40,14 +52,20 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
           </p>
         </>
       ) : (
-        <SelectField label="What is it for?" name="purpose" value={purpose} onChange={(ev) => setPurpose(ev.target.value as InternalPurpose)} error={e.purpose}>
-          {INTERNAL_PURPOSES.map((p) => (
+        <SelectField label="What is it for?" name="purpose" value={purpose} onChange={(ev) => setPurpose(ev.target.value as FormPurpose)} error={e.purpose}>
+          {(candidate ? RECRUITMENT_PURPOSES : INTERNAL_PURPOSES).map((p) => (
             <option key={p} value={p}>
               {PURPOSE_LABELS[p]}
             </option>
           ))}
         </SelectField>
       )}
+      {candidate ? (
+        <p className="text-[13px] text-fg-muted">
+          HR sends this form to a candidate from their application. Candidate forms can&apos;t ask about date of birth, identity
+          numbers or health, and can&apos;t have ratings, amounts or résumé uploads.
+        </p>
+      ) : (
       <div className="grid gap-4 sm:grid-cols-3">
         {voucher ? (
           <>
@@ -87,6 +105,7 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
           ))}
         </SelectField>
       </div>
+      )}
       <FormMessage state={state} />
       <Button type="submit" disabled={pending}>
         {templateId ? "Save details" : "Create form"}

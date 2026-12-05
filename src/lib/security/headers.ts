@@ -48,3 +48,13 @@ export function securityHeaders(opts: { isDev: boolean; isProduction: boolean })
   }
   return headers;
 }
+
+// What next.config.ts sends, by path. Later entries win for the same header: the candidate's screening form link
+// (/f/<token>, Form Builder step 4) is never sent on as a Referer and never cached, so the token stays out of other
+// sites' logs and shared caches.
+export function routeHeaders(mode: Parameters<typeof securityHeaders>[0]): { source: string; headers: { key: string; value: string }[] }[] {
+  return [
+    { source: "/:path*", headers: securityHeaders(mode) },
+    { source: "/f/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
+  ];
+}

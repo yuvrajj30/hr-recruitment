@@ -12,7 +12,7 @@ const maintenanceUrl = process.env.TEST_MAINTENANCE_URL;
 const isTestDb = (u?: string) => Boolean(u && /_test\b/.test(new URL(u).pathname));
 const enabled = isTestDb(ownerUrl) && isTestDb(runtimeUrl) && isTestDb(maintenanceUrl);
 
-// The eight housekeeping functions, each with a call that is safe to run (and is rolled back anyway). Organisation-
+// The ten housekeeping functions, each with a call that is safe to run (and is rolled back anyway). Organisation-
 // scoped ones are pointed at an organisation that does not exist, so they find nothing.
 const NO_ORG = randomUUID();
 const JOBS: { fn: string; sig: string; sql: string; params: unknown[] }[] = [
@@ -24,6 +24,8 @@ const JOBS: { fn: string; sig: string; sql: string; params: unknown[] }[] = [
   { fn: "app_leave_housekeeping", sig: "app_leave_housekeeping(date)", sql: `SELECT app_leave_housekeeping(NULL)`, params: [] },
   { fn: "app_task_housekeeping", sig: "app_task_housekeeping(date)", sql: `SELECT app_task_housekeeping(NULL)`, params: [] },
   { fn: "app_iform_housekeeping", sig: "app_iform_housekeeping()", sql: `SELECT * FROM app_iform_housekeeping()`, params: [] },
+  { fn: "app_rform_housekeeping", sig: "app_rform_housekeeping()", sql: `SELECT * FROM app_rform_housekeeping()`, params: [] },
+  { fn: "app_rform_keys_in_use", sig: "app_rform_keys_in_use(text[])", sql: `SELECT app_rform_keys_in_use(ARRAY[]::text[])`, params: [] },
 ];
 
 describe.skipIf(!enabled)("maintenance identity: only the scheduled job's account runs housekeeping (test database)", () => {
@@ -118,7 +120,7 @@ describe.skipIf(!enabled)("maintenance identity: only the scheduled job's accoun
   });
 
   it("the job's account can run nothing else that the web app's functions or internals offer", async () => {
-    // Every function in the schema it may execute, apart from what every account may (PUBLIC), is exactly the eight.
+    // Every function in the schema it may execute, apart from what every account may (PUBLIC), is exactly the ten.
     const extra = (await owner.query(
       `SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
          AND has_function_privilege('hr_maintenance', p.oid, 'EXECUTE') AND NOT has_function_privilege('public', p.oid, 'EXECUTE') ORDER BY 1`)).rows.map((r) => r.proname);

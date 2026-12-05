@@ -7,6 +7,7 @@ import { DecisionBadge, formatSlot, InterviewStatusBadge, roundTitle, typeLabel 
 import { DecisionForm } from "@/components/interviews/interview-controls";
 import { NoteForm, RecruiterPicker, StageMover } from "@/components/recruitment/application-controls";
 import { NoAccess, StageBadge } from "@/components/recruitment/job-bits";
+import { ScreeningPanel } from "@/components/recruitment/screening-panel";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { readScope } from "@/lib/auth/permissions";
 import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { type DecisionView, getDecision, type InterviewListItem, listInterviewsFor } from "@/lib/interviews/interviews";
+import { applicationScreening, type ScreeningItem, screeningTemplates } from "@/lib/forms/screening";
 import { canScheduleFor } from "@/lib/interviews/rules";
 import { type ApplicationDetail, getApplication, listAssignableRecruiters } from "@/lib/recruitment/applications";
 import { RecruitmentError } from "@/lib/recruitment/errors";
@@ -33,6 +35,8 @@ export default function ApplicationPage(props: PageProps<"/recruitment/applicati
     </Suspense>
   );
 }
+
+const SCREENING_CLOSED = new Set<string>(["REJECTED", "WITHDRAWN", "OFFER_DECLINED", "JOINED"]);
 
 async function ApplicationContent({ params, searchParams }: { params: Promise<{ applicationId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ applicationId }, query] = await Promise.all([params, searchParams]);
@@ -56,11 +60,16 @@ async function ApplicationContent({ params, searchParams }: { params: Promise<{ 
   const canReadInterviews = auth.permissions.has("interview:read");
   const canSchedule = auth.permissions.has("interview:schedule") && canScheduleFor(app.stage);
   const canReadDecision = auth.permissions.has("decision:read");
-  const [{ timezone }, recruiters, interviews, decision] = await Promise.all([
+  const canReadScreening = auth.permissions.has("form:read");
+  // A closed application takes no new screening link (the database refuses it too).
+  const canSendScreening = auth.permissions.has("form:assign") && !SCREENING_CLOSED.has(app.stage);
+  const [{ timezone }, recruiters, interviews, decision, screening, screeningForms] = await Promise.all([
     getOrganizationSettings(db, auth),
     canAssign ? listAssignableRecruiters(db, auth) : Promise.resolve([]),
     canReadInterviews ? listInterviewsFor(db, auth, { applicationId: app.id }) : Promise.resolve([] as InterviewListItem[]),
     canReadDecision ? getDecision(db, auth, app.id) : Promise.resolve(null as DecisionView | null),
+    canReadScreening ? applicationScreening(db, auth, app.id) : Promise.resolve([] as ScreeningItem[]),
+    canReadScreening && canSendScreening ? screeningTemplates(db, auth) : Promise.resolve(null),
   ]);
   const hasCompletedInterview = interviews.some((i) => i.status === "COMPLETED");
   const canDecide = auth.permissions.has("decision:make") && hasCompletedInterview && app.stage !== "REJECTED" && app.stage !== "WITHDRAWN";
@@ -229,6 +238,21 @@ async function ApplicationContent({ params, searchParams }: { params: Promise<{ 
                     ))}
                   </ul>
                 )}
+              </CardBody>
+            </Card>
+          )}
+
+          {canReadScreening && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Screening forms</CardTitle>
+                  <CardDescription>Forms sent to the candidate by link, and their answers. Newest first.</CardDescription>
+                </div>
+              </CardHeader>
+              <CardBody>
+                <ScreeningPanel applicationId={app.id} items={screening} templates={screeningForms} canSend={canSendScreening}
+                  canReadDocuments={auth.permissions.has("document:read")} timezone={timezone} />
               </CardBody>
             </Card>
           )}

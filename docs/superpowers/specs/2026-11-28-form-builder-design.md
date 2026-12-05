@@ -310,7 +310,7 @@ This section is the single rule. The anti-goal in §1, step 7 of §5.2 and the t
 - The rule is the same for candidate screening answers and interviewer evaluation answers, and for removal by HR and by the retention job.
 - A hired candidate is not removed. Their answers stay with the application, under the same rules as the rest of the application.
 - **Nobody sees kept values on a screen.** The §5.1 policies show answers only while the candidate is not removed. Kept values serve only counts and reports, such as how many candidates answered yes or an average rating, never one person's record.
-- **To confirm with the owner before step 4:** the D13 default was approved on 28 Nov. It keeps yes/no and rating answers to the candidate's *own* screening questions, for example "Do you have a work permit?", on the anonymised application. If the owner wants nothing from screening forms to survive, only interviewer ratings and yes/no answers are kept, and the privacy notice wording changes to match.
+- **Confirmed by the owner on 4 Dec 2026, before step 4:** yes/no and rating answers to the candidate's *own* screening questions, for example "Do you have a work permit?", are kept on the anonymised application, as the D13 default approved on 28 Nov says.
 
 ### 5.6 Lock order for recruitment form writes (28 Nov)
 Every function that writes recruitment form data locks rows in the same order as the removal core. Removal locks the `organization_candidates` row FOR UPDATE first, then changes documents, applications, interviews and feedback in that order.

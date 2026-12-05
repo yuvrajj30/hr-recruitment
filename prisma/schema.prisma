@@ -433,6 +433,7 @@ model User {
   notes                     ApplicationNote[]
   formsCreated              FormTemplate[]
   formAssignmentsMade       FormAssignment[]
+  formAssignmentsCancelled  FormAssignment[]              @relation("FormAssignmentCancelledBy")
   interviewsCreated         Interview[]                   @relation("InterviewCreatedBy")
   feedback                  InterviewFeedback[]
   decisions                 HiringDecision[]
@@ -1148,6 +1149,8 @@ model FormTemplateVersion {
   currentOf           FormTemplate[]           @relation("CurrentVersion")
   internalAssignments InternalFormAssignment[]
   internalSubmissions InternalFormSubmission[]
+  screeningLinks      FormAssignment[]
+  screeningAnswers    FormSubmission[]
 
   @@unique([organizationId, templateId, number])
   @@unique([organizationId, templateId, id])
@@ -1371,7 +1374,8 @@ model FormField {
   @@map("form_fields")
 }
 
-// "Give this form to this application" (e.g. technical screening form)
+// A screening link: "give this form to this application" (Form Builder step 4, migration 20261204000000). The
+// candidate opens it with a private token; only its SHA-256 is stored, and it is erased once the link ends.
 model FormAssignment {
   id                String            @id @default(uuid(7)) @db.Uuid
   organizationId    String            @map("organization_id") @db.Uuid
@@ -1380,40 +1384,88 @@ model FormAssignment {
   stageAtAssignment ApplicationStage? @map("stage_at_assignment")
   assignedById      String?           @map("assigned_by_id") @db.Uuid
   status            AssignmentStatus  @default(PENDING)
-  // Hash of the private link/token the candidate uses to open this form
   accessTokenHash   String?           @unique @map("access_token_hash")
   dueAt             DateTime?         @map("due_at") @db.Timestamptz(6)
   assignedAt        DateTime          @default(now()) @map("assigned_at") @db.Timestamptz(6)
   completedAt       DateTime?         @map("completed_at") @db.Timestamptz(6)
+  versionId         String            @map("version_id") @db.Uuid
+  tokenExpiresAt    DateTime          @map("token_expires_at") @db.Timestamptz(6)
+  noticeVersion     String            @map("notice_version")
+  cancelledAt       DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  cancelledById     String?           @map("cancelled_by_id") @db.Uuid
 
-  application Application     @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
-  template    FormTemplate    @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict)
-  assignedBy  User?           @relation(fields: [assignedById], references: [id], onDelete: SetNull)
-  submission  FormSubmission?
+  application Application         @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
+  template    FormTemplate        @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict)
+  version     FormTemplateVersion @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_assignments_version_fkey")
+  assignedBy  User?               @relation(fields: [assignedById], references: [id], onDelete: SetNull)
+  cancelledBy User?               @relation("FormAssignmentCancelledBy", fields: [cancelledById], references: [id], onUpdate: NoAction, map: "form_assignments_cancelled_by_fkey")
+  submissions FormSubmission[] // at most one (assignment_id is unique)
+  staged      FormUploadStage[]
 
+  @@unique([organizationId, applicationId, templateId, id], map: "form_assignments_org_app_template_id_key")
   @@index([organizationId, applicationId, status])
   @@index([organizationId, templateId])
   @@map("form_assignments")
 }
 
+// Submitted once and never changed (trigger block_screening_changes); the candidate removal only clears values.
 model FormSubmission {
   id              String   @id @default(uuid(7)) @db.Uuid
   organizationId  String   @map("organization_id") @db.Uuid
   applicationId   String   @map("application_id") @db.Uuid
   templateId      String   @map("template_id") @db.Uuid
-  assignmentId    String?  @unique @map("assignment_id") @db.Uuid // empty for the initial application form
+  assignmentId    String   @unique @map("assignment_id") @db.Uuid
   templateVersion Int      @map("template_version")
   submittedAt     DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  versionId       String   @map("version_id") @db.Uuid
+  noticeVersion   String   @map("notice_version")
 
-  application Application     @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
-  template    FormTemplate    @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict)
-  assignment  FormAssignment? @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  application Application         @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
+  template    FormTemplate        @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict)
+  assignment  FormAssignment      @relation(fields: [organizationId, applicationId, templateId, assignmentId], references: [organizationId, applicationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_submissions_assignment_fkey")
+  version     FormTemplateVersion @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_submissions_version_fkey")
   answers     FormAnswer[]
 
   @@unique([organizationId, id])
   @@index([organizationId, applicationId])
   @@index([organizationId, templateId])
   @@map("form_submissions")
+}
+
+// A candidate's uploaded file, held until the form is submitted (then it becomes a candidate document). Read and
+// written only by the app_rform_* functions; no policy, no rights for the app.
+model FormUploadStage {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  applicationId  String   @map("application_id") @db.Uuid
+  templateId     String   @map("template_id") @db.Uuid
+  assignmentId   String   @map("assignment_id") @db.Uuid
+  fieldKey       String   @map("field_key")
+  storageKey     String   @unique @map("storage_key")
+  safeName       String   @map("safe_name")
+  mimeType       String   @map("mime_type")
+  sizeBytes      Int      @map("size_bytes")
+  sha256         String
+  createdAt      DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  assignment FormAssignment @relation(fields: [organizationId, applicationId, templateId, assignmentId], references: [organizationId, applicationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_upload_stage_assignment_fkey")
+
+  @@index([assignmentId, fieldKey], map: "form_upload_stage_assignment_idx")
+  @@index([createdAt])
+  @@map("form_upload_stage")
+}
+
+// Counts screening-link use for the rate limits (keyed hashes only). Functions only.
+model FormLinkRateEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bucket    String
+  action    String
+  keyHash   String   @map("key_hash")
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([bucket, action, keyHash, createdAt], map: "form_link_rate_events_lookup_idx")
+  @@map("form_link_rate_events")
 }
 
 // Each answer keeps its own copy of the field label and type, so editing or
@@ -1427,13 +1479,16 @@ model FormAnswer {
   fieldLabel     String    @map("field_label")
   fieldType      FieldType @map("field_type")
   value          Json?
-  documentId     String?   @map("document_id") @db.Uuid // for file-upload answers
+  documentId     String?   @map("document_id") @db.Uuid // for file-upload answers (one row per file: fileIndex)
+  versionId      String    @map("version_id") @db.Uuid
+  fileIndex      Int       @default(0) @map("file_index") @db.SmallInt
 
   submission FormSubmission     @relation(fields: [organizationId, submissionId], references: [organizationId, id], onDelete: Cascade)
   field      FormField?         @relation(fields: [fieldId], references: [id], onDelete: SetNull)
   // The database clears only document_id (column list, migration 20261118020200); Prisma sees SET NULL.
   document   CandidateDocument? @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: SetNull)
 
+  @@unique([submissionId, fieldKey, fileIndex], map: "form_answers_submission_field_file_key")
   @@index([organizationId, submissionId])
   @@index([fieldId])
   @@map("form_answers")

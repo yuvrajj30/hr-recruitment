@@ -35,4 +35,19 @@ describe("private file storage", () => {
     // Only the store's own marker (written with a valid upload) and the resumes folder.
     expect((await readdir(root)).filter((n) => n !== "resumes" && n !== STORAGE_MARKER)).toEqual([]);
   });
+
+  it("listOlder finds only files in that folder older than the cutoff", async () => {
+    const storage = createLocalStorage(root);
+    const now = new Date();
+    const a = newStorageKey("screening", now);
+    const b = newStorageKey("screening", new Date("2025-06-01T00:00:00Z"));
+    const other = newStorageKey("forms", now);
+    expect(a).toMatch(/^screening\/\d{4}\/[0-9a-f-]{36}$/);
+    for (const k of [a, b, other]) await storage.put(k, new Uint8Array([1]));
+    const later = new Date(Date.now() + 60_000);
+    expect((await storage.listOlder!("screening", later)).sort()).toEqual([a, b].sort());
+    expect(await storage.listOlder!("screening", new Date(Date.now() - 60_000))).toEqual([]);
+    expect(await storage.listOlder!("tasks", later)).toEqual([]); // a folder that does not exist yet
+    await expect(storage.listOlder!("../x", later)).rejects.toThrow("invalid storage folder");
+  });
 });

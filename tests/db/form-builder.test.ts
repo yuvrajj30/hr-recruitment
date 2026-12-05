@@ -186,7 +186,8 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
   });
 
   it("checks titles, settings, fields and the voucher roles", async () => {
-    expect(await refusal(create("hr", ["Screening", null, "RECRUITMENT", "HR_SCREENING", null, null, null]))).toMatch(/form_family_not_available/);
+    // Step 4 opened the screening purposes (tests/db/screening-forms.test.ts); the other recruitment purposes stay closed.
+    expect(await refusal(create("hr", ["Evaluation", null, "RECRUITMENT", "INTERVIEW_EVALUATION", null, null, null]))).toMatch(/form_family_not_available/);
     expect(await refusal(create("hr", ["  ", null, "INTERNAL", "GENERAL", "HR_ASSIGNS", "NONE", "NONE"]))).toMatch(/form_title_invalid/);
     expect(await refusal(create("hr", ["Petty cash", null, "INTERNAL", "VOUCHER", "STAFF_STARTS", "OUTLET", "HR_REVIEW"]))).toMatch(/form_bad_settings/);
     expect(await refusal(create("hr", ["Petty cash", null, "INTERNAL", "VOUCHER", "HR_ASSIGNS", "OUTLET", "APPROVAL"]))).toMatch(/form_bad_settings/);
@@ -265,10 +266,11 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
     expect(await raw.query(insert, [orgs[0], `fb-${rnd()}`, ctx.sa.user.id, null]).then(() => "allowed", (e: Error) => e.message)).toBe("allowed");
   });
 
-  it("cannot change, publish, archive, restore or delete a recruitment template in this step (review fix)", async () => {
-    // A recruitment template as the first migration allowed them (written by the owner account).
+  it("cannot change, publish, archive, restore or delete a recruitment template that is not a screening form (review fix)", async () => {
+    // A recruitment template as the first migration allowed them (written by the owner account). Step 4 opened the
+    // screening purposes only; an initial application form (D15) stays closed.
     const id = (await raw.query(`INSERT INTO form_templates (id, organization_id, title, purpose, family, status, created_by_id, updated_at)
-      VALUES (gen_random_uuid(), $1, 'Screening', 'HR_SCREENING', 'RECRUITMENT', 'DRAFT', $2, now()) RETURNING id`, [orgs[0], ctx.hr.user.id])).rows[0].id;
+      VALUES (gen_random_uuid(), $1, 'Application', 'INITIAL_APPLICATION', 'RECRUITMENT', 'DRAFT', $2, now()) RETURNING id`, [orgs[0], ctx.hr.user.id])).rows[0].id;
     await raw.query(`INSERT INTO form_fields (id, organization_id, template_id, key, label, type, position, updated_at)
       VALUES (gen_random_uuid(), $1, $2, 'q', 'Why us?', 'LONG_TEXT', 0, now())`, [orgs[0], id]);
     for (const sql of [`SELECT app_form_save_fields($1::uuid, '[]'::jsonb)::text`, `SELECT app_form_publish($1::uuid)`, `SELECT app_form_archive($1::uuid)::text`,

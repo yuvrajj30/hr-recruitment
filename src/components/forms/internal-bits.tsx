@@ -24,7 +24,7 @@ export function AssignmentBadge({ status }: { status: AssignmentStatus }) {
   return <Badge tone={ASSIGNMENT_TONES[status]}>{ASSIGNMENT_LABELS[status]}</Badge>;
 }
 
-function answerText(f: FieldDef, v: unknown): string | null {
+export function answerText(f: FieldDef, v: unknown): string | null {
   if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) return null;
   switch (f.type) {
     case "YES_NO":

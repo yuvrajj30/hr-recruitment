@@ -3,6 +3,7 @@
 // (migration 20261128000100_form_builder_definitions); this module holds the full rules and gives people the messages.
 // Design: docs/superpowers/specs/2026-11-28-form-builder-design.md sections 4.1-4.3.
 import { isDay, type Parsed } from "@/lib/attendance/rules";
+import { sensitiveProblem } from "./screening-rules";
 
 export type { Parsed };
 
@@ -23,8 +24,14 @@ const FILE_TYPES: readonly FieldType[] = ["FILE_UPLOAD", "RESUME_UPLOAD"];
 export type FormFamily = "INTERNAL" | "RECRUITMENT";
 export const INTERNAL_PURPOSES = ["OUTLET_AUDIT", "SUPERVISION_CHECK", "VOUCHER", "GENERAL"] as const;
 export type InternalPurpose = (typeof INTERNAL_PURPOSES)[number];
-export const PURPOSE_LABELS: Record<InternalPurpose, string> = {
+// Step 4: the candidate-filled recruitment purposes. INITIAL_APPLICATION (D15) and INTERVIEW_EVALUATION (step 5) wait.
+export const RECRUITMENT_PURPOSES = ["TECHNICAL_SCREENING", "HR_SCREENING", "ADDITIONAL_INFORMATION"] as const;
+export type RecruitmentPurpose = (typeof RECRUITMENT_PURPOSES)[number];
+export type FormPurpose = InternalPurpose | RecruitmentPurpose;
+export const isRecruitmentPurpose = (p: unknown): p is RecruitmentPurpose => (RECRUITMENT_PURPOSES as readonly unknown[]).includes(p);
+export const PURPOSE_LABELS: Record<FormPurpose, string> = {
   OUTLET_AUDIT: "Outlet audit", SUPERVISION_CHECK: "Supervision check", VOUCHER: "Voucher", GENERAL: "General form",
+  TECHNICAL_SCREENING: "Technical screening", HR_SCREENING: "HR screening", ADDITIONAL_INFORMATION: "Additional information",
 };
 export const STARTERS = ["HR_ASSIGNS", "STAFF_STARTS"] as const;
 export type Starter = (typeof STARTERS)[number];
@@ -102,7 +109,11 @@ const num = (v: unknown): number | null => (typeof v === "number" && inNumberRan
 // ---------------------------------------------------------------------------
 // Template details
 // ---------------------------------------------------------------------------
-export type TemplateInput = { title: string; description: string | null; purpose: InternalPurpose; starter: Starter; subject: Subject; review: Review };
+export type TemplateInput =
+  | { title: string; description: string | null; family: "INTERNAL"; purpose: InternalPurpose; starter: Starter; subject: Subject; review: Review }
+  | { title: string; description: string | null; family: "RECRUITMENT"; purpose: RecruitmentPurpose; starter: null; subject: null; review: null };
+// What can change after creation (the family and purpose never do).
+export type TemplateDetails = { title: string; description: string | null; starter: Starter | null; subject: Subject | null; review: Review | null };
 
 export function parseTemplateInput(raw: Record<string, unknown>): Parsed<TemplateInput> {
   const errors: Record<string, string> = {};
@@ -110,6 +121,12 @@ export function parseTemplateInput(raw: Record<string, unknown>): Parsed<Templat
   if (!title || title.length > FORM_LIMITS.titleMax) errors.title = `Enter a title of up to ${FORM_LIMITS.titleMax} characters.`;
   const description = optText(raw.description);
   if (description && description.length > FORM_LIMITS.descriptionMax) errors.description = `Keep the description to ${FORM_LIMITS.descriptionMax} characters.`;
+  if (raw.family === "RECRUITMENT") {
+    // A candidate fills it in: no starter, subject or review settings.
+    if (!isRecruitmentPurpose(raw.purpose)) errors.purpose = "Choose what the form is for.";
+    return Object.keys(errors).length ? { ok: false, errors }
+      : { ok: true, value: { title, description, family: "RECRUITMENT", purpose: raw.purpose as RecruitmentPurpose, starter: null, subject: null, review: null } };
+  }
   const purpose = raw.purpose as InternalPurpose;
   if (!(INTERNAL_PURPOSES as readonly unknown[]).includes(purpose)) errors.purpose = "Choose what the form is for.";
   let starter = raw.starter as Starter;
@@ -124,7 +141,7 @@ export function parseTemplateInput(raw: Record<string, unknown>): Parsed<Templat
   if (!(STARTERS as readonly unknown[]).includes(starter)) errors.starter = "Choose who starts the form.";
   if (!(SUBJECTS as readonly unknown[]).includes(subject)) errors.subject = "Choose what the form is about.";
   if (!(REVIEWS as readonly unknown[]).includes(review)) errors.review ??= "Choose whether the form is reviewed.";
-  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: { title, description, purpose, starter, subject, review } };
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: { title, description, family: "INTERNAL", purpose, starter, subject, review } };
 }
 
 // ---------------------------------------------------------------------------
@@ -265,14 +282,23 @@ export function parseFieldDefs(raw: unknown): Parsed<FieldDef[]> {
 // ---------------------------------------------------------------------------
 // Problems that stop a form being published; empty means it can be published. `publishedTypes`: the type each key had
 // in the newest published version (a key keeps its type for life, so earlier answers stay readable).
-export function publishProblems(fields: FieldDef[], purpose: InternalPurpose, publishedTypes: Record<string, FieldType>, review: Review = "APPROVAL"): string[] {
+// Field types a candidate cannot be asked for (design 4.3, Ruling R2 of the step 4 plan).
+const NOT_ON_CANDIDATE_FORMS: readonly FieldType[] = ["RATING", "RESUME_UPLOAD", "AMOUNT"];
+
+export function publishProblems(fields: FieldDef[], purpose: FormPurpose, publishedTypes: Record<string, FieldType>, review: Review = "APPROVAL"): string[] {
   const problems: string[] = [];
   if (!fields.some((f) => f.type !== "SECTION")) problems.push("Add at least one question.");
   if (fields.length > FORM_LIMITS.fieldsMax) problems.push(`A form can have at most ${FORM_LIMITS.fieldsMax} fields.`);
   if (fields.filter((f) => FILE_TYPES.includes(f.type)).length > FORM_LIMITS.fileFieldsMax) {
     problems.push(`A form can have at most ${FORM_LIMITS.fileFieldsMax} file fields.`);
   }
-  if (fields.some((f) => f.type === "RESUME_UPLOAD")) problems.push("Résumé uploads belong to recruitment forms. Use a photo or PDF field instead.");
+  const candidate = isRecruitmentPurpose(purpose);
+  if (candidate) {
+    if (fields.some((f) => NOT_ON_CANDIDATE_FORMS.includes(f.type))) {
+      problems.push("Candidate forms can't have ratings, amounts or résumé uploads. The résumé comes with the application.");
+    }
+    if (fields.some((f) => sensitiveProblem(f))) problems.push(sensitiveProblem(fields.find((f) => sensitiveProblem(f))!)!);
+  } else if (fields.some((f) => f.type === "RESUME_UPLOAD")) problems.push("Résumé uploads belong to recruitment forms. Use a photo or PDF field instead.");
   for (const f of fields) {
     const was = publishedTypes[f.key];
     if (was && was !== f.type) problems.push(`The field "${f.key}" was a ${FIELD_TYPE_LABELS[was]} in an earlier version; its type cannot change. Add a new field instead.`);
