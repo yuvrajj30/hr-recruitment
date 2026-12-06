@@ -198,7 +198,7 @@ describe("messages for the internal forms' refusals (step 2)", () => {
   it("has a message for every code the app_iform_* functions raise", () => {
     for (const code of ["form_voucher_not_available", "form_not_published", "form_not_assignable", "form_bad_subject", "employee_no_login",
       "employee_not_active", "outlet_not_active", "form_not_yours", "form_not_editable", "form_bad_transition", "stale_revision", "form_answer_invalid",
-      "form_file_not_allowed", "form_bad_file", "form_files_too_many", "form_files_too_large", "filler_unavailable", "own_form", "reason_required",
+      "form_file_not_allowed", "form_bad_file", "form_files_too_many", "form_files_too_large", "filler_unavailable", "own_form", "form_filler_is_subject", "reason_required",
       "text_too_long", "form_answers_too_large", "form_bad_answers"]) {
       expect(FORM_DB_MESSAGES[code], code).toBeTruthy();
       expect(formRefusal(`ERROR: ${code}`), code).toBe(code);

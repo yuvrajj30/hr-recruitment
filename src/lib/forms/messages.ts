@@ -48,6 +48,7 @@ export const FORM_DB_MESSAGES: Record<string, string> = {
   form_files_too_many: "This question already has the most files it can hold. Remove one first.",
   form_files_too_large: "A form can hold at most 15 MB of files. Use smaller photos.",
   filler_unavailable: "You can no longer submit this form. Ask HR to reassign it.",
+  form_filler_is_subject: "A supervision check cannot be filled in by the person it is about. Choose someone else.",
   own_form: "You cannot review a form you filled in, or a check about yourself. Another reviewer must do it.",
   reason_required: "Give a reason.",
   text_too_long: "Keep it to 1000 characters.",
