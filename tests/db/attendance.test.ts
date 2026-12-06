@@ -4,6 +4,8 @@
 // attendance, so they are what is tested. Times are the database's own; tests that need "yesterday" move a
 // record back through the owner account, stating the change like a correction would.
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/lib/db";
@@ -305,7 +307,7 @@ describe.skipIf(!enabled)("attendance (test database)", () => {
     expect((await as("a", "emp2", `SELECT app_withdraw_attendance_correction($1)`, [add])).error).toMatch(/not_found/);
   });
 
-  it("does not let HR decide their own request while someone else can", async () => {
+  it("does not let HR decide their own request, or change their own attendance, while someone else can", async () => {
     const a = w.a;
     await closeOpen(a.e.hr);
     const id = (await ok("a", "hr", `SELECT app_clock_in(NULL, NULL) AS id`))[0]!.id as string;
@@ -314,9 +316,41 @@ describe.skipIf(!enabled)("attendance (test database)", () => {
     const q = (await ok("a", "hr", `SELECT app_request_attendance_correction($1, now() - interval '81 hours', now() - interval '72 hours', NULL, 'Started early') AS id`, [id]))[0]!.id;
     expect((await as("a", "hr", `SELECT app_decide_attendance_correction($1, true, NULL)`, [q])).error).toMatch(/own_request/);
     await ok("a", "sa", `SELECT app_decide_attendance_correction($1, false, 'Shift started at the usual time')`, [q]);
-    // Correcting one's own record directly is possible (with a reason) but marked as a self-edit.
-    await ok("a", "hr", `SELECT app_hr_correct_attendance($1, now() - interval '81 hours', now() - interval '72 hours', NULL, false, NULL, 'Own fix')`, [id]);
-    expect((await raw.query(`SELECT self_edit FROM attendance_changes WHERE record_id = $1 ORDER BY created_at DESC LIMIT 1`, [id])).rows[0].self_edit).toBe(true);
+    // Nobody changes their own attendance directly either while someone else can (migration 20261207030000).
+    expect((await as("a", "hr", `SELECT app_hr_correct_attendance($1, now() - interval '81 hours', now() - interval '72 hours', NULL, false, NULL, 'Own fix')`, [id])).error).toMatch(/own_record/);
+    expect((await as("a", "hr", `SELECT app_hr_void_attendance($1, 'Own void')`, [id])).error).toMatch(/own_record/);
+    expect((await as("a", "hr", `SELECT app_hr_record_attendance($1, NULL, now() - interval '130 hours', now() - interval '122 hours', 0, 'Own time')`, [a.e.hr])).error).toMatch(/own_record/);
+    expect((await raw.query(`SELECT count(*)::int AS n FROM attendance_changes WHERE record_id = $1 AND self_edit`, [id])).rows[0].n).toBe(0);
+    // The other manager can do it for them, and it is not a self-edit.
+    await ok("a", "sa", `SELECT app_hr_correct_attendance($1, now() - interval '81 hours', now() - interval '72 hours', NULL, false, NULL, 'Fixed by the Super Admin')`, [id]);
+    expect((await raw.query(`SELECT self_edit FROM attendance_changes WHERE record_id = $1 ORDER BY created_at DESC LIMIT 1`, [id])).rows[0].self_edit).toBe(false);
+    // The only person who manages attendance may still change their own record; it is marked as a self-edit.
+    await raw.query(`UPDATE organization_members SET status = 'SUSPENDED' WHERE id = $1`, [a.member.hr]);
+    try {
+      const own = (await ok("a", "sa", `SELECT app_hr_record_attendance($1, NULL, now() - interval '130 hours', now() - interval '122 hours', 0, 'Sole manager') AS id`, [a.e.sa]))[0]!.id;
+      await ok("a", "sa", `SELECT app_hr_correct_attendance($1, now() - interval '131 hours', now() - interval '122 hours', NULL, false, NULL, 'Sole manager')`, [own]);
+      await ok("a", "sa", `SELECT app_hr_void_attendance($1, 'Sole manager')`, [own]);
+      expect((await raw.query(`SELECT bool_and(self_edit) AS all_self, count(*)::int AS n FROM attendance_changes WHERE record_id = $1`, [own])).rows[0]).toEqual({ all_self: true, n: 3 });
+    } finally {
+      await raw.query(`UPDATE organization_members SET status = 'ACTIVE' WHERE id = $1`, [a.member.hr]);
+    }
+  });
+
+  it("the three direct HR functions are their earlier bodies plus only the marked own-record line", async () => {
+    const body = (sql: string) => sql.match(/AS (\$[a-z_]*\$)([\s\S]*?)\1/)![2]!;
+    const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+    const sql = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", "20261122000100_attendance_records", "migration.sql"), "utf8");
+    const block = /[ \t]*-- BEGIN own-record change[\s\S]*?-- END own-record change[^\n]*\n/;
+    const sigs: [string, string][] = [
+      ["app_hr_record_attendance", "uuid, uuid, timestamptz, timestamptz, integer, text"],
+      ["app_hr_correct_attendance", "uuid, timestamptz, timestamptz, uuid, boolean, integer, text"],
+      ["app_hr_void_attendance", "uuid, text"],
+    ];
+    for (const [name, args] of sigs) {
+      const live = (await raw.query(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [`${name}(${args})`])).rows[0].d as string;
+      expect(live, name).toMatch(block);
+      expect(norm(body(live.replace(block, ""))), name).toBe(norm(body(sql.slice(sql.lastIndexOf(`CREATE FUNCTION "${name}"(`)))));
+    }
   });
 
   it("keeps each organisation's attendance to itself, and each employee's to them and HR", async () => {
