@@ -32,11 +32,9 @@ It contains no passwords, connection strings or personal data. Those live in git
 **Working notes for agents:**
 - **Only one session may run the DB tests at a time.** They share `hr_recruitment_test`.
 - **Two leave tests fail on Sundays** (`tests/db/leave.test.ts`: "keeps the shift on a holiday inside leave…" and "returns exactly the days charged…"). The fix is on `fix/leave-test-sunday` 5709690, which is local only and not merged. These failures are not caused by other work.
-- **`tests/db/invitation-acceptance.test.ts` locks itself out if the full suite runs twice within 15 minutes.**
-  - It always signs in from the same made-up address (203.0.113.7) and deliberately makes several wrong-password attempts.
-  - The app allows 20 failed sign-ins per address in 15 minutes.
-  - So wait at least 16 minutes, with no other runs, before rerunning it. Each early rerun pushes the lockout further out.
-  - Making the test use a fresh address per run is a small open fix.
+- **Fixed on branch `fix/invitation-test-ip`:** `tests/db/invitation-acceptance.test.ts` used to lock itself out when the full suite ran twice within 15 minutes.
+  - It signed in from one fixed address (203.0.113.7), and the app allows 20 failed sign-ins per address in 15 minutes.
+  - Each test world now signs in from its own random documentation address (`2001:db8::/32`), so back-to-back runs pass.
 
 **Exact next steps, in order:**
 1. **Review and merge the step-5 pull request** (the audit session reviews and merges).

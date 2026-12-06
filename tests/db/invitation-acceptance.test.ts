@@ -70,7 +70,10 @@ describe.skipIf(!enabled)("accepting invitations (test database)", () => {
     const entries: AuditEntry[] = [];
     const writeAudit = async (_db: unknown, e: AuditEntry) => void entries.push(e);
     const userDeps: UserDeps = { db, now, writeAudit, client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://hr.example.test" };
-    const acceptDeps: AcceptDeps = { db, now, timings, client: { ipAddress: "203.0.113.7", userAgent: "vitest" }, authSecret: "s".repeat(40) };
+    // A fresh documentation address (2001:db8::/32) per world: the sign-in limit also counts failures per address
+    // (20 in 15 minutes), so a shared address would carry this file's deliberate wrong passwords into the next run.
+    const ip = `2001:db8:${rnd().slice(0, 4)}:${rnd().slice(0, 4)}::${rnd().slice(0, 4)}`;
+    const acceptDeps: AcceptDeps = { db, now, timings, client: { ipAddress: ip, userAgent: "vitest" }, authSecret: "s".repeat(40) };
     // Each with a real, live session: the database works out who is asking from it.
     const sa = await giveSession(owner, ctx(admin, "SUPER_ADMIN", saMember.id));
     const hr = await giveSession(owner, ctx(hrUser, "HR_MANAGER", hrMember.id));
