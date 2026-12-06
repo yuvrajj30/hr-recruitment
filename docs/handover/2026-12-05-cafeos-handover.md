@@ -22,10 +22,10 @@ It contains no passwords, connection strings or personal data. Those live in git
 - **Sunday leave test fix** merged as **9111b2f (PR #14)**. Two leave tests used to fail on Sundays. They now pass on a Sunday (checked 6 Dec), and a failed run can no longer leave a leave request behind.
 
 **Where things are:**
-- **`main`:** 9111b2f, with 67 migrations (the 57 released, step 4's 5, the audit's 1, and step 5's 4).
+- **`main`:** 9111b2f, with 67 migrations (the 57 released, step 4's 5, the audit's 1, and step 5's 4). Branch `fix/evaluation-m3-m4` adds a 68th (§3a, M3).
 - **Main checkout:** `C:\Projects\hr-recruitment` is on `main` at 31c8a11 and clean. It is deliberately not pulled (see section 5).
 - **Real database (`hr_recruitment`):** 57 migrations applied. None of the step-4, audit or step-5 migrations are on it.
-- **Test database (`hr_recruitment_test`):** all 67 migrations applied.
+- **Test database (`hr_recruitment_test`):** all 68 migrations applied (including `20261206000000_feedback_draft_keep` from `fix/evaluation-m3-m4`).
 
 **Working notes for agents:**
 - **Only one session may run the DB tests at a time.** They share `hr_recruitment_test`.
@@ -194,13 +194,18 @@ It contains no passwords, connection strings or personal data. Those live in git
     1. The code comment no longer overstates the stale-screen guard; it now states last-save-wins.
     2. Attaching or switching to a form now needs `form:read`, both when scheduling and when editing. Keeping the current form or removing it does not. A test failed first.
     3. This report now says "per interview", not "per candidate".
-  - **Minor items, deferred:**
-    - M2: the database takes the notice value from the app, with only a length check.
-    - M3: a draft save with a NULL evaluation clears the saved draft. The UI always sends it.
-    - M4: there are no race tests for a draft save against a cancel or outcome, or for an edit against a submit. The reviewer traced both and found no deadlock.
+  - **Minor items:**
+    - M2 (still deferred): the database takes the notice value from the app, with only a length check.
+    - **M3 (fixed on `fix/evaluation-m3-m4`, 6 Dec):** a draft save that sent no evaluation used to clear the saved evaluation draft.
+      - New migration `20261206000000_feedback_draft_keep` replaces `app_save_feedback_draft` with a verbatim copy plus one marked block (`-- BEGIN/END keep-draft change`): NULL keeps the saved draft; `{}` clears it.
+      - Applied to the TEST DB only (by the owner, 6 Dec). Tests: the behaviour, and the live body = the step-5 body plus only the marked block.
+    - **M4 (fixed on `fix/evaluation-m3-m4`, 6 Dec):** six new race tests in `tests/db/evaluation-races.test.ts`.
+      - A draft save against a cancel and against a no-show, and a form switch against a submit, each in both orders.
+      - Each also asserts the second transaction is blocked until the first commits; no deadlocks.
+    - The review of that change approved it. Coverage it noted as acceptable, not added: a draft save against a form switch (same locks as the submit case); the body test does not check SECURITY DEFINER, `search_path` or the grant (checked by reading the SQL).
 
 **Release (later, after step 4):**
-- Add the 4 migrations to the release scripts' `EXPECTED_PENDING`.
+- Add the step-5 migrations to the release scripts' `EXPECTED_PENDING`: the 4 above plus `20261206000000_feedback_draft_keep` (M3) once `fix/evaluation-m3-m4` is merged, so 5 in all.
 - Then: preflight → backup → restore-verify → rehearsal → migrate → post-checks.
 - Pull `main` into the main checkout only afterwards.
 

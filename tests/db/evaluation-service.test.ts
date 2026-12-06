@@ -1,6 +1,8 @@
 // Form Builder, step 5: the interview services with an evaluation form (choosing it when scheduling, saving and
 // submitting it with the feedback, and reading it back), called as the app's restricted account with real sessions,
 // against the DISPOSABLE test database only. The database rules themselves are tested in evaluation-forms.test.ts.
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AuthContext } from "@/lib/auth/context";
 import { ForbiddenError } from "@/lib/auth/errors";
@@ -172,6 +174,31 @@ describe.skipIf(!enabled)("interview services with an evaluation form (test data
     const theirs = await getInterview(db, await as("a", "sa"), id);
     expect(theirs.otherFeedback).toEqual([]);
     expect(JSON.stringify(theirs)).not.toContain("So far so good");
+  });
+
+  it("a draft save without the evaluation keeps the saved evaluation draft; an empty one clears it (review M3)", async () => {
+    const { id } = await evaluated();
+    const hr = await as("a", "hr");
+    await saveFeedback(deps(), hr, id, feedback(), "draft", { skill: 3, summary: "Kept" });
+    await saveFeedback(deps(), hr, id, feedback({ strengths: "Changed only the feedback." }), "draft");
+    const kept = (await getInterview(db, hr, id)).myFeedbackRow!;
+    expect(kept).toMatchObject({ strengths: "Changed only the feedback.", evaluationDraft: { skill: 3, summary: "Kept" } });
+    // Clearing every answer on purpose sends an empty object, which is saved as such.
+    await saveFeedback(deps(), hr, id, feedback(), "draft", {});
+    expect((await getInterview(db, hr, id)).myFeedbackRow!.evaluationDraft).toEqual({});
+  });
+
+  it("app_save_feedback_draft is the step 5 body plus only the marked keep-draft change (review M3)", async () => {
+    // The function body between its dollar quotes ($$ in the migration, $function$ from pg_get_functiondef).
+    const body = (sql: string) => sql.match(/AS (\$[a-z_]*\$)([\s\S]*?)\1/)![2]!;
+    const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+    const live = (await w.raw.query(`SELECT pg_get_functiondef('app_save_feedback_draft(uuid, jsonb, jsonb, text, text)'::regprocedure) AS d`)).rows[0].d as string;
+    const block = /[ \t]*-- BEGIN keep-draft change[\s\S]*?-- END keep-draft change[^\n]*\n/;
+    expect(live).toMatch(block);
+    const original = `  PERFORM "feedback_write"(o."org", o."participant_id", o."feedback_id", p_feedback, p_evaluation, NULL);\n`;
+    const step5 = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", "20261205010200_feedback_functions", "migration.sql"), "utf8");
+    const step5Fn = step5.slice(step5.indexOf(`CREATE FUNCTION "app_save_feedback_draft"`));
+    expect(norm(body(live.replace(block, original)))).toBe(norm(body(step5Fn)));
   });
 
   it("submits feedback and evaluation together; colleagues see the answers only after submitting their own", async () => {
