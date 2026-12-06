@@ -35,6 +35,23 @@ async function DashboardContent() {
   if (!auth) redirect("/login?next=%2Fdashboard&reason=expired");
   const firstName = auth.user.name.trim().split(/\s+/)[0] || auth.user.name;
 
+  // Signed in with no organisation: only possible for someone holding an open invitation (they may sign in to accept
+  // it; migration 20261206020000_sign_in_with_open_invitation). Nothing of any company can be shown to them yet.
+  if (!auth.organization) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={`Welcome, ${firstName}`} description="You are not in an organisation yet." />
+        <Card>
+          <EmptyState
+            icon={Building2}
+            title="Open your invitation link to join"
+            description="You have been invited to an organisation. Open the invitation link you were given and choose Join. If you no longer have the link, ask the person who invited you for a new one."
+          />
+        </Card>
+      </div>
+    );
+  }
+
   // Someone without any HR or administrative permission (an Employee) gets the self-service home.
   // Deciding by permissions, not by role name, keeps this right if a role's permissions ever change.
   const isStaffAdmin = HR_AREAS.some((p) => auth.permissions.has(p));

@@ -2,15 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { acceptInvitationAction } from "@/app/invite/actions";
-import { AcceptInvitationForm } from "@/components/users/accept-invitation-form";
+import { acceptInvitationAction, joinInvitationAction } from "@/app/invite/actions";
+import { AcceptInvitationForm, JoinInvitationForm, SignOutToContinue } from "@/components/users/accept-invitation-form";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { getAuthRuntime } from "@/lib/auth/runtime";
+import { getCurrentAuth } from "@/lib/auth/server-session";
 import { lookupInvitation, LINK_NOT_VALID } from "@/lib/users/accept";
 
-// The page an invitation link opens. No sign-in needed: holding the link is what proves the email.
+// The page an invitation link opens. Holding the link is what proves the email.
+//   * Not signed in: two paths, shown to everyone alike. "Sign in to accept" for someone who already has an account,
+//     "Create your account" for someone new. The page is never told (and never says) whether the email has an account.
+//   * Signed in as the invited email: one "Join" button. No password is taken here.
+//   * Signed in as someone else: says so, and offers signing out.
 // An invalid, expired, used or revoked link gets one neutral message.
 
 export const metadata: Metadata = { title: "Accept invitation · HRMS", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -44,6 +49,8 @@ async function Invitation({ params }: { params: Promise<{ token: string }> }) {
       </div>
     );
   }
+  const me = await getCurrentAuth();
+  const card = "space-y-4 rounded-[10px] border border-border bg-surface p-6 shadow-sm";
   return (
     <div className="space-y-6">
       <div className="text-center">
@@ -52,11 +59,36 @@ async function Invitation({ params }: { params: Promise<{ token: string }> }) {
         </span>
         <h1 className="mt-4 text-xl font-semibold tracking-tight">Join {view.organizationName}</h1>
         <p className="mt-1 text-sm text-fg-muted">
-          You have been invited as {/^[AEIOU]/.test(ROLE_LABELS[view.role]) ? "an" : "a"} {ROLE_LABELS[view.role]}.
-          {view.accountExists ? " Confirm with your existing password." : " Set up your account to continue."}
+          {view.email} has been invited as {/^[AEIOU]/.test(ROLE_LABELS[view.role]) ? "an" : "a"} {ROLE_LABELS[view.role]}.
         </p>
       </div>
-      <AcceptInvitationForm action={acceptInvitationAction.bind(null, token)} email={view.email} name={view.name} accountExists={view.accountExists} />
+      {me && me.user.email.toLowerCase() === view.email ? (
+        <div className={card}>
+          <p className="text-sm text-fg-muted">You are signed in as {me.user.email}. Your password stays the same.</p>
+          <JoinInvitationForm action={joinInvitationAction.bind(null, token)} organizationName={view.organizationName} />
+        </div>
+      ) : me ? (
+        <div className={card}>
+          <p className="text-sm text-fg-muted">
+            You are signed in as {me.user.email}, but this invitation is for {view.email}. Sign out to accept it with that email address.
+          </p>
+          <SignOutToContinue />
+        </div>
+      ) : (
+        <>
+          <div className={card}>
+            <h2 className="text-sm font-semibold text-fg">Already have a CafeOS account?</h2>
+            <p className="text-sm text-fg-muted">Sign in with {view.email}, then accept the invitation. Your password stays the same.</p>
+            <Button variant="secondary" asChild className="w-full">
+              <Link href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}>Sign in to accept</Link>
+            </Button>
+          </div>
+          <div className={card}>
+            <h2 className="text-sm font-semibold text-fg">New here? Create your account.</h2>
+            <AcceptInvitationForm action={acceptInvitationAction.bind(null, token)} email={view.email} name={view.name} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

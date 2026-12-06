@@ -265,7 +265,7 @@ describe.skipIf(!enabled)("login service (test database)", () => {
       await makeMember(orgB.id, u.user.id, "ACTIVE", at(-20 * DAY)); // the oldest usable one
       const r = await attempt(stubDeps().deps, u.email);
       expect(r.ok).toBe(true);
-      if (r.ok) expect(r.organization.id).toBe(orgB.id);
+      if (r.ok) expect(r.organization?.id).toBe(orgB.id);
     });
   });
 

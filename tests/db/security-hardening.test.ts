@@ -26,6 +26,8 @@ const DEFINER_FUNCTIONS: Record<string, boolean> = {
   app_public_organization: true, app_find_or_create_candidate_profile: true, app_submit_public_application: true,
   app_sign_in: true, app_my_password_matches: true, app_change_my_password: true, app_invitation_lookup: true, app_accept_invitation: true,
   app_remove_candidate: true,
+  // invitation hardening (20261206010000_invitation_sign_in_to_join): a signed-in person accepts as themselves; the daily link limit
+  app_accept_invitation_as_me: true, guard_invitation_daily_limit: false,
   // shared public-application limit and the retention job (20261120000000_shared_limits_and_retention)
   app_my_employee_id: true, // employee self-service (20261121000000_employee_management)
   app_public_apply_allowed: true,
