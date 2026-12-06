@@ -1,0 +1,153 @@
+# Release readiness report (Milestone 7)
+
+Plan: `docs/superpowers/plans/2026-12-06-milestone-7-release-readiness.md`. One section per work package.
+Everything here was done on the TEST database only.
+
+## WP1. Security pass over the unaudited database code (7 Dec 2026)
+
+Three read-only reviews (attendance and employees; leave, tasks and the maintenance identity; form builder, internal
+forms, vouchers and `prisma/extra-constraints.sql`), then the main session checked the findings.
+
+**Result: no Critical finding. 4 Important, 19 Minor.** No way was found to read or write another organisation's rows,
+no function trusts a user, organisation or role from a parameter, and there is no injectable dynamic SQL.
+
+"How checked" below is one of: **test** (a test on the test database shows it), **read** (the main session read the
+code and agrees), **reviewer** (the reviewer's trace only; not re-checked yet).
+
+### Important
+
+| # | Finding | Where | How checked | Status |
+|---|---|---|---|---|
+| A1 | Guard triggers answer questions about another organisation. They are SECURITY DEFINER BEFORE triggers that trust the row's `organization_id`, and they run before the row-level-security check. An HR Manager of organisation A who knows organisation B's internal ids gets a different refusal for "no such employee", "employee has left", "outlet closed" and "manager not active", can find joining and leaving dates by trying dates, and briefly holds B's employee lock. Nothing is read or written across organisations. | `guard_shift` (`20261122000500_standard_shifts_fixes` 31-117), `guard_employee_manager` (`20261121010000_employee_management_fixes` 13-36), `guard_employee_status` (`20261123000100_leave_functions` 616-671, lock and time zone only) | **test**: `tests/db/guard-foreign-organization.test.ts` fails today (4 different answers for shifts, 2 for employees) | **Fixed on the TEST database** (7 Dec), migrations `20261207000000_guard_triggers_own_organization` and `20261207010000_own_organization_first`. See "A1 fix" below |
+| A2 | An HR Manager cannot approve their own attendance correction request, but can change, void or add their own attendance through the direct HR functions, which only flag the change as a self-edit. | `app_hr_record_attendance`, `app_hr_correct_attendance`, `app_hr_void_attendance` (`20261122000100_attendance_records` 559-644) | **read**: the flag is written on purpose at lines 581, 616, 639 | Owner decision: keep (flag only) or forbid when another person can do it |
+| L1 | A person with `leave:manage` can add days to their own leave balance. Deciding and recording leave refuse one's own; adjusting does not. The ledger row names who did it. | `app_adjust_leave` (`20261123000100_leave_functions` 359-381) | **read** | Fix proposed (new migration, refuse one's own unless nobody else can adjust); owner to confirm the rule |
+| L2 | The year close does not take the per-employee leave lock. An approval or adjustment committed during the first run on or after 1 February can leave a negative balance or carry over days that were just used. | `app_leave_housekeeping` (`20261123000300_leave_review_fixes` 225-245) | **read**; a two-connection test is still to write | Fix proposed: take the same advisory lock as `leave_lock_employee` inside the loop and read the balance again under it |
+
+### Minor
+
+| # | Finding | Where | How checked | Proposed |
+|---|---|---|---|---|
+| A3 | An employee exit and a shift edit (or the rota fill) lock the employee and the shift in opposite order; one side is aborted as a deadlock and the rota fill for that organisation fails for the day. No data is damaged. | `guard_employee_status`, `guard_shift`, `att_sync_standard_shifts` | reviewer | Retry in the daily job; consider one lock order |
+| A4 | Correcting an open attendance record to closed can leave a break with no end. | `att_apply_correction` (`20261122000300_attendance_fixes` 80-131) | reviewer | Close open breaks in the same function |
+| A5 | `att_snapshot` and `shift_snapshot` are marked IMMUTABLE but their text depends on the session time zone. Consistent today because the app's sessions are UTC. | `20261122000100` 183, `20261122000500` 204 | reviewer | Mark STABLE |
+| A6 | HR can move an employee record's login link (`member_id`) with no history row of the change. | `employees` UPDATE grant (`20261121000000` 201) | reviewer | Record every link change |
+| A7 | `app_staff_role` takes one role with `LIMIT 1` and no order; a member may hold two role rows. | `app_staff_role` | reviewer | Unique index on the member, if one role per member is the rule |
+| A8 | The policies on `employees`, `outlets`, `designations` and `employee_assignments` use `app_is_hr()` (role names), against the project rule of permission keys. Same result today. | `20261121000000` 183-189 | read (line 187) | Switch to permission keys in a later migration |
+| L3 | Approval does not check again that the leave type is still active, or that the person has no attendance on those days. | `leave_approve` (`20261123000300` 61-84) | reviewer | Re-check the type; warn in the preview |
+| L4 | A refund or adjustment written into a year that is already closed stays in that year, where it can no longer be used or carried over. | `app_cancel_leave`, exit trigger, `app_adjust_leave` | read (the RESTORED rows use the request's year) | Write it into the current year when the old one is closed |
+| L5 | After a task is reassigned, the new owner can read the earlier owner's submissions and evidence, and the earlier owner is not told. | `own_rows` policies (`20261124000000_tasks` 272-279), `app_edit_task` | reviewer | Owner decision: intended or not |
+| L6 | A task file key is not tied to the organisation in the database; the app and the download routes do tie it. Defence in depth. | `task_file_ok` | reviewer | Put the organisation id in the key |
+| L7 | Cancelling leave runs the rota fill for the whole organisation inside the request. | `app_cancel_leave` (`20261123000500` 89-91) | reviewer | Fill for the one employee only |
+| L8 | The housekeeping test date accepts any past date and would write permanent ledger rows for it. Only the maintenance account can call it. | `app_leave_housekeeping` line 186 | read | Refuse a date more than a few days back |
+| F1 | An optional date field holding only spaces makes submitting a sign-off voucher fail with a raw database error. | `app_iform_submit` line 207, `check_voucher_revision` line 109 (`20261203000000_voucher_sign_off`) | read | `btrim` before the cast, in a new migration |
+| F2 | People who review forms or approve or pay vouchers can read other people's unsubmitted drafts, and an HR Manager who is the subject of a check can read it. The table comment says otherwise. | `hr_reads`, `voucher_readers` policies | reviewer | Owner decision: restrict, or correct the comment |
+| F3 | `app_iform_remove_file` looks the file up before checking who is calling. Needs direct SQL as the app account and a random file id. | `20261129000300_internal_forms_functions` line 428 | read | Check identity first |
+| F4 | "Paid once" and the voucher status steps are enforced by the functions only; there is no unique index or status trigger behind them. | `voucher_payments`, `internal_form_submissions` | reviewer | Add a partial unique index and a transition guard |
+| F5 | The person filling in a check may be the employee the check is about. | `app_iform_assign`, `app_iform_reassign` | reviewer | Refuse it |
+| F6 | `prisma/extra-constraints.sql` is not applied by anything and nothing checks it. It is a copy of the end of the first migration and two of its functions are out of date; running it would undo the candidate-privacy rule on history rows. `CLAUDE.md` describes it as live. | `prisma/extra-constraints.sql`, `CLAUDE.md` line 38, `prisma/schema.prisma` 8, 1536, 1641 | read (no script or test refers to it) | Mark the file as historical and correct `CLAUDE.md`; no migration |
+| F7 | An outlet audit or supervision check can be saved and published with a subject it can never be started with. | `form_check_settings` (`20261203000000` 24-36) against `iform_subject_label` (`20261129000300` 62-66) | read | Same pairing rule in the settings check |
+
+### A1 fix
+
+- A new trigger function `guard_own_organization` (not security definer) fires first on `shifts` and `employees`
+  (`shifts_a_own_organization`, `employees_a_own_organization`; triggers fire in name order). Where row-level security
+  applies to the caller, the row must belong to the organisation of the live staff session, else one fixed `not_found`,
+  before any guard reads or locks anything. The careers mode's organisation is not accepted. The owner account and
+  work inside the definer functions (the rota fill, the leave functions) are not subject to it.
+- Two migrations, because the first attempt was already applied when its fault showed. `20261207000000` put the check
+  inside the three definer guards; there the system's own session-less work could not be told apart from an attacker,
+  and the rota fill stopped (9 existing tests failed). `20261207010000` puts the three guards back word for word and
+  adds the separate trigger. Both must be released together; the net change is the new trigger only.
+- Tests: `tests/db/guard-foreign-organization.test.ts` (8 tests: one fixed refusal whatever is true in the other
+  organisation, also with no session and in careers mode; an employee cannot be moved to another organisation; the
+  owner and the system rota still pass; the three guards equal their earlier definitions; the new trigger is first and
+  not security definer). `tests/db/employees.test.ts` now expects `not_found` for a cross-organisation insert.
+  Full suite: 947 of 947.
+- This also closes the session-less variant (a raw connection with no session was treated as "the system" by
+  `guard_shift`).
+- The test database now has 72 migrations; the real database is untouched. Pending for release: 15.
+
+### Functions and policies reviewed
+
+Every object below was read line by line in its latest definition. "OK" means no finding; a code refers to the tables
+above.
+
+**Attendance and employees**
+
+| Object | Verdict |
+|---|---|
+| `app_has_permission`, `att_org_timezone`, `time_zone_names` | OK |
+| `guard_shift` | A1 |
+| `record_shift_change`, `shift_snapshot`, `shift_changes` append-only and no-truncate triggers | OK (A5) |
+| `guard_shift_pattern`, `att_standard_period`, `app_apply_standard_shifts`, `app_generate_standard_shifts` | OK |
+| `att_sync_standard_shifts` | OK (A3) |
+| `app_remove_old_attendance_device_data` | OK |
+| `guard_attendance_record`, `record_attendance_change`, `block_attendance_change_updates`, `block_attendance_truncate` | OK |
+| `att_snapshot` | A5 |
+| `att_say`, `att_lock_employee`, `att_can_work_on`, `att_check_period`, `att_match_shift`, `att_is_abandoned`, `att_clean_ip`, `att_clean_agent`, `att_me`, `att_require_hr`, `att_supersede_requests` | OK |
+| `att_apply_correction` | A4 |
+| `app_clock_in`, `app_clock_out`, `app_break` | OK |
+| `app_request_attendance_correction`, `app_withdraw_attendance_correction`, `app_decide_attendance_correction` | OK |
+| `app_hr_record_attendance`, `app_hr_correct_attendance`, `app_hr_void_attendance` | A2 |
+| `guard_employee_status`, `guard_employee_manager` | A1 |
+| `record_employee_assignment`, `close_employee_assignment`, `app_my_employee_id` | OK |
+| Policies and grants on `shifts`, the four attendance tables, `employee_shift_patterns`, `shift_changes` | OK |
+| Policies on `employees`, `outlets`, `designations`, `employee_assignments` | A8 |
+
+**Leave, tasks and the maintenance identity**
+
+| Object | Verdict |
+|---|---|
+| Policies, grants and triggers on `leave_types`, `holidays`, `leave_ledger`, `leave_requests`, `leave_request_days` | OK |
+| `leave_seed_types`, `seed_leave_types_for_new_org` | OK |
+| `leave_balance`, `leave_available`, `leave_lock_employee`, `leave_require`, `leave_me`, `leave_type_of`, `leave_check_request`, `leave_other_approver_exists`, `leave_count_days`, `leave_day_weights`, `leave_on_full_leave`, `leave_refill_standard_shifts`, `leave_cancel_shifts` | OK |
+| `leave_approve` | L3 |
+| `app_request_leave`, `app_withdraw_leave`, `app_decide_leave`, `app_hr_record_leave`, `app_leave_preview`, `app_who_is_off` | OK |
+| `app_cancel_leave` | OK (L4, L7) |
+| `app_adjust_leave` | L1 |
+| `app_leave_housekeeping` | L2, L8 |
+| Policies on `tasks`, `task_events`, `task_submissions`, `task_evidence` | L5 |
+| `task_resources`, `task_reminders`, `block_task_history_updates`, `task_proof_ok`, outlets policy `own_task_outlet` | OK |
+| `task_require`, `task_lock`, `task_require_owner`, `task_active_employee`, `task_active_outlet`, `task_text`, `task_today`, `task_owner_login`, `task_owner_with_login`, `task_reviewers`, `task_notify`, `task_event`, `task_check_four_eyes` | OK |
+| `task_file_ok` | L6 |
+| `app_assign_task`, `app_start_task`, `app_add_task_note`, `app_review_task`, `app_cancel_task`, `app_remove_task_resource`, `app_submit_task`, `app_add_task_resource`, `app_edit_task`, `app_task_housekeeping` | OK |
+| `app_mode`, and the EXECUTE grants of the seven housekeeping functions (only `hr_maintenance`) | OK |
+
+**Form builder, internal forms and vouchers**
+
+| Object | Verdict |
+|---|---|
+| `guard_form_template`, `block_form_version_changes`, `block_form_version_truncate`, `guard_job_application_form` | OK |
+| `form_require`, `form_lock`, `form_check_title`, `form_check_fields`, `form_check_publish`, `form_json_max`, `form_is_day`, `form_int_between`, `form_check_answers_size`, `form_number_abs_max`, `form_number_in_range` | OK |
+| `form_check_settings` | F7 |
+| `app_form_create_template`, `app_form_save_fields`, `app_form_publish`, `app_form_archive`, `app_form_restore`, `app_form_delete_template`, `app_form_update_template` | OK |
+| Policies `form_readers`, `fillers_read` | OK |
+| `block_internal_form_changes` and the append-only triggers | F4 |
+| `iform_require`, `iform_require_published`, `iform_require_raiser`, `iform_require_editable`, `iform_version_fields`, `iform_empty`, `iform_event`, `iform_notify`, `iform_reviewers`, `iform_template`, `iform_lock_submission`, `iform_lock_in_order`, `iform_check_answers`, `iform_next_number` | OK |
+| `iform_subject_label` | F5, F7 |
+| `app_iform_start`, `app_iform_save_draft`, `app_iform_add_file`, `app_iform_start_own`, `app_iform_cancel` | OK |
+| `app_iform_assign`, `app_iform_reassign` | F5 |
+| `app_iform_remove_file` | F3 |
+| `app_iform_submit`, `check_voucher_revision` | F1 |
+| `iform_note`, `iform_title`, `iform_lock_assignment`, `iform_cancel_draft_of`, `app_iform_review`, `app_iform_request_changes`, `iform_decision`, `iform_refuse_own`, `app_iform_cancel_assignment`, `app_iform_housekeeping` | OK |
+| Policies `hr_reads`, `own_rows`, `with_submission`, `with_record`, `voucher_readers` | F2 |
+| `voucher_label`, `voucher_refuse_self`, `voucher_approvers`, `voucher_lock`, `voucher_decision`, `voucher_amount_text`, `voucher_tell`, `voucher_check_payment` | OK |
+| `app_voucher_raise_for`, `app_voucher_correct_payment`, `app_voucher_waiting_for_approver`, `app_voucher_approve`, `app_voucher_reject`, `app_voucher_request_changes`, `app_voucher_mark_paid` | OK |
+| `iform_set_needs_payment`, `iform_keep_needs_payment`, `voucher_notice_body`, permission seed rows | OK |
+| `prisma/extra-constraints.sql` | F6 |
+
+### Checked and found correct (all three reviews)
+
+- Identity and organisation come from the session in every `app_*` function; every id passed in is looked up inside
+  that organisation, and a foreign id gives the same answer as a missing one.
+- Every SECURITY DEFINER function sets `search_path`; helpers and triggers are not callable by the app account; only
+  the `app_*` entry points are granted. Housekeeping functions run only as `hr_maintenance` in maintenance mode.
+- Permission keys are used throughout, except A8.
+- Separation of duties holds for leave decisions, task reviews and vouchers (nobody approves or pays their own; an
+  approval is tied to the revision the approver saw). The exceptions are A2 and L1.
+- Ledgers and histories are append-only; lock order is consistent inside each module (the one cross-module cycle is A3).
+
+### Not covered by WP1
+
+Nothing was run by the reviewers. Findings marked "reviewer" still need the main session's check before a fix.
+L2 and A3 need two-connection tests; L7 needs a load test.
