@@ -176,7 +176,8 @@ describe.skipIf(!enabled)("employee management (test database)", () => {
     expect(upd.error).toBeUndefined();
     expect(upd.rowCount).toBe(0);
     const ins = await as("b", "hr", `INSERT INTO employees (organization_id, employee_code, full_name, joined_on, updated_at) VALUES ($1, 'X1', 'x', '2026-01-01', now())`, [w.a.org]);
-    expect(ins.error).toMatch(/row-level security/);
+    // Refused by the own-organisation trigger (20261207010000), which fires before the guards and the row-level-security check.
+    expect(ins.error).toMatch(/not_found/);
     const cross = await as("b", "hr", `INSERT INTO employees (organization_id, employee_code, full_name, joined_on, outlet_id, updated_at) VALUES ($1, 'X2', 'x', '2026-01-01', $2, now())`, [w.b.org, w.a.outlet]);
     expect(cross.error).toMatch(/employees_organization_id_outlet_id_fkey/);
     // Even the owner account cannot link across organisations: the composite key refuses another organisation's
