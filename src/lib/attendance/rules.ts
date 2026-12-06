@@ -325,6 +325,7 @@ export const DB_MESSAGES: Record<string, string> = {
   too_many_requests: "You have 10 requests waiting. Wait for HR to decide some first.",
   request_not_pending: "This request has already been dealt with.",
   own_request: "Someone else in HR must decide your own correction request.",
+  own_record: "Someone else in HR must change your own attendance.",
   decision_note_required: "Give a note when rejecting a request.",
   reason_required: "Give a reason.",
   reason_too_long: "Keep the reason under 500 characters.",

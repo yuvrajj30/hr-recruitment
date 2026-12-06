@@ -41,7 +41,7 @@ function friendly(error: unknown): Error {
   if (!code) return error as Error;
   if (code === "not_found") return notFound("That record");
   if (["already_clocked_in", "not_clocked_in", "already_on_break", "not_on_break", "request_pending", "request_not_pending", "attendance_void",
-       "shift_started", "shift_over", "shift_cancelled", "own_request", "attendance_overlap", "shifts_no_overlap", "on_leave"].includes(code)) {
+       "shift_started", "shift_over", "shift_cancelled", "own_request", "own_record", "attendance_overlap", "shifts_no_overlap", "on_leave"].includes(code)) {
     return conflict(DB_MESSAGES[code]!);
   }
   return invalid(DB_MESSAGES[code]!);
