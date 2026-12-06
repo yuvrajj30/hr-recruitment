@@ -12,25 +12,37 @@ It contains no passwords, connection strings or personal data. Those live in git
 
 ## 0. Start here: current state and the very next step
 
+**Updated 6 Dec 2026 (Form Builder step 5).**
+
+**Done since the 5 Dec report:**
+- The audit branch `audit/2026-12-05` was committed as 291fea3 and merged into `main` as **50068f9 (PR #11)**.
+- **The owner ran `npm run db:verify-roles` on the real database on 5 Dec, and every check passed.**
+
 **Where the latest work is:**
 - **Worktree:** `C:\Projects\hr-recruitment\.claude\worktrees\gallant-varahamihira-6ca469`
-- **Branch:** `audit/2026-12-05`, cut from `main` at 7913e5b.
-- **It is not committed.** The changes exist only in that worktree folder.
-- **Files changed:** `src/lib/users/accept.ts`, `src/app/invite/actions.ts`, `scripts/verify-db-roles.ts`, `prisma/sql/m1-02-runtime-privileges.sql`, `src/lib/forms/candidate-link.ts`, `src/lib/forms/screening-rules.ts`, `src/app/(app)/recruitment/screening-actions.ts`, `src/components/recruitment/screening-controls.tsx` and `screening-panel.tsx`, one line of the design spec, and tests.
-- **New:** the migration `prisma/migrations/20261205000000_screening_submit_notice/` and this report, `docs/handover/2026-12-05-cafeos-handover.md`.
+- **Branch:** `milestone-6-step5`, cut from `main` at 50068f9. It carries Form Builder step 5, interview evaluation forms (§3a).
+- **Pull request:** [#12](https://github.com/yuvrajj30/hr-recruitment/pull/12), open into `main`. It is pushed and mergeable, and the repo runs no CI.
+- **Built and reviewed on the TEST database only.** Its 4 new migrations are applied to `hr_recruitment_test` and to nothing else.
 
 **Other places:**
 - **Main checkout:** `C:\Projects\hr-recruitment` is on `main` at 31c8a11. It is deliberately not pulled (see section 5).
-- **Real database (`hr_recruitment`):** 57 migrations applied. None of the step-4 or audit migrations are on it.
-- **Test database (`hr_recruitment_test`):** all 63 migrations applied.
+- **Real database (`hr_recruitment`):** 57 migrations applied. None of the step-4, audit or step-5 migrations are on it.
+- **Test database (`hr_recruitment_test`):** all 67 migrations applied (`main`'s 63 plus step 5's 4).
+
+**Working notes for agents:**
+- **Only one session may run the DB tests at a time.** They share `hr_recruitment_test`.
+- **Two leave tests fail on Sundays** (`tests/db/leave.test.ts`: "keeps the shift on a holiday inside leave…" and "returns exactly the days charged…"). The fix is on `fix/leave-test-sunday` 5709690, which is local only and not merged. These failures are not caused by other work.
+- **`tests/db/invitation-acceptance.test.ts` locks itself out if the full suite runs twice within 15 minutes.**
+  - It always signs in from the same made-up address (203.0.113.7) and deliberately makes several wrong-password attempts.
+  - The app allows 20 failed sign-ins per address in 15 minutes.
+  - So wait at least 16 minutes, with no other runs, before rerunning it. Each early rerun pushes the lockout further out.
+  - Making the test use a fresh address per run is a small open fix.
 
 **Exact next steps, in order:**
-1. **Owner OK, then commit and push `audit/2026-12-05`** from the worktree above (`git add -A`, `git commit`, `git push -u origin audit/2026-12-05`), and open a pull request into `main`.
-2. **Owner runs `npm run db:verify-roles` once** in their own PowerShell. It only reads. An agent was blocked from running it.
-3. **Review and merge that pull request**, after a ChatGPT or Claude review if wanted.
-4. **Owner or legal approves the privacy notice wording** (section 5, step 1).
-5. **Release step 4 and the audit migration to the real database** (section 5, steps 3-5). The owner runs it.
-6. **Start Form Builder step 5: interview evaluation forms** (section 7).
+1. **Review and merge the step-5 pull request** (the audit session reviews and merges).
+2. **Owner or legal approves the privacy notice wording**: the step-4 wording (section 5, step 1) and the step-5 candidate notice version `2026-12-2` (§3a).
+3. **Release step 4 and the audit migration to the real database** (section 5, steps 3-5). The owner runs it.
+4. **Release step 5 separately** after that (§3a, "Release").
 
 ---
 
@@ -75,13 +87,13 @@ It contains no passwords, connection strings or personal data. Those live in git
 | 3 | Leave | Released (real DB) |
 | 4 | Outlet operations part 1 (tasks + notifications) | Released (real DB). Petpooja parts deferred (see §7) |
 | 5 | HR reports | Merged; no migration |
-| 6 | Form Builder | Steps 1–3b **released** (real DB 3 Dec). **Step 4 (screening) merged to `main`, NOT released.** Step 5 (interview evaluation forms) not started |
+| 6 | Form Builder | Steps 1–3b **released** (real DB 3 Dec). **Step 4 (screening) merged to `main`, NOT released.** **Step 5 (interview evaluation forms) built and reviewed on the TEST DB** (branch `milestone-6-step5`, 4 migrations, §3a), not released |
 | 7 | Release readiness (security, privacy, backup/restore, monitoring, browser checks) | Not started |
 | – | Petpooja sales integration | Deliberately last; needs the real API details first |
 
 **Real database:** 57 migrations applied (as of the 3 Dec release).
 
-**`main`:** 62 migrations (the 57 + 5 for step 4). The audit branch adds a 63rd (§4).
+**`main`:** 63 migrations (the 57, plus 5 for step 4, plus 1 from the audit, §4). The step-5 branch adds 4 more, making 67.
 
 ---
 
@@ -122,7 +134,83 @@ It contains no passwords, connection strings or personal data. Those live in git
 
 ---
 
-## 4. Audit of 5 Dec 2026 (branch `audit/2026-12-05`, local, uncommitted until the owner approves)
+## 3a. Form Builder step 5: interview evaluation forms (branch `milestone-6-step5`, TEST DB only)
+
+**Plan:** `docs/superpowers/plans/2026-12-05-form-builder-step5-evaluation.md`.
+
+**What it does**
+- HR builds an "interview evaluation" form in the Form Builder. File uploads, résumé uploads and amounts are refused when the form is published.
+- When HR schedules or edits an interview, they can pick a published evaluation form. Its current version is pinned at that moment.
+- Each interviewer fills the evaluation together with their normal feedback:
+  - there is one submit for both;
+  - a draft can be saved and reopened;
+  - the screen shows an error per question.
+- Colleagues see the answers only after they have submitted their own feedback, as before.
+
+**Database (4 migrations, applied to the TEST DB only)**
+- `20261205010000_evaluation_tables`: the interview's form, version and notice columns; the per-interviewer draft (`interview_feedback.evaluation_draft`); and links from form submissions to interview participants.
+- `20261205010100_evaluation_builder`: the publish rules for evaluation forms.
+- `20261205010200_feedback_functions`: feedback writes move into `app_save_feedback_draft` and `app_submit_feedback`. Direct INSERT/UPDATE on `interview_feedback` is revoked from the app account.
+- `20261205010300_evaluation_removal`: a verbatim copy of the live `app_remove_candidate_core` plus one marked block, `-- BEGIN/END evaluation block`. The block clears evaluation drafts.
+  - Removal keeps the RATING and YES_NO answers for counts. The kept answers are unreadable to everyone through the app.
+  - Removal clears every other answer.
+
+**The owner's requirements and how they are met**
+- **Candidate and employee privacy kept apart.**
+  - The candidate notice is now version **`2026-12-2`** (`privacy-rules.ts`, `/careers/<org>/privacy`). It explains how interview evaluations about the candidate are used and kept.
+  - **The wording must be reviewed before any production release.**
+  - An employee notice for staff-authored feedback is a separate open item (§7).
+- **The notice version is pinned per interview.** `interviews.evaluation_notice_version` is set when the form is attached, and copied onto the evaluation on submit. A notice that becomes current later never changes it.
+- **Drafts:**
+  - visible only to their author (the RLS and read paths are tested);
+  - size-limited;
+  - cleared on removal, both by staff and by the retention job.
+- **One lock order:** candidate → application → interview → participant → feedback → form rows.
+  - Writers take the candidate `FOR SHARE`; removal takes it `FOR UPDATE`.
+  - These races are tested for deadlocks:
+    - two first drafts at once;
+    - two submits at once;
+    - submit against an interview cancel, each started first;
+    - a draft or a submit against a candidate's removal, each started first.
+  - The tests are in `tests/db/evaluation-races.test.ts` and `evaluation-removal.test.ts`.
+
+**Checks (6 Dec)**
+- Full suite run twice: both runs had 919 pass and 2 fail (921 tests). The 2 are the known Sunday leave tests (§0).
+- After the M1 fix, a third run had 918 pass and 4 fail (922 tests):
+  - 2 failures are the Sunday leave tests.
+  - 2 are `invitation-acceptance` tests that hit the per-address sign-in limit (20 failures in 15 minutes) left by the back-to-back runs (§0). That file passed 12/12 when rerun after the window.
+- tsc and lint are clean.
+- Browser check on a test-DB site: build, publish, attach, draft survives a reload, per-question errors, submit, the independence rule, and the privacy page.
+- `prisma migrate diff` against the test DB is empty (6 Dec, after the owner allowed it).
+  - A later rerun on the PR head was blocked by the agent's command guard and was not retried.
+  - The schema and migrations have not changed since the empty result, so it still holds.
+- **Final checks on the PR head (597dbd3, after the second review's fixes):**
+  - Full suite: 920 of 923 pass. Two failures are the Sunday leave tests; the third is the invitation lockout above, and that file passed 12/12 after the window.
+  - tsc and lint are clean.
+  - A second browser check confirmed M1 in the running app. A test interview with the form was set to an older notice; an edit of only its time kept the same form version and the older notice. The notice was then put back to `2026-12-2`.
+  - The test site used for this (port 3003) is stopped, and its launch entry is removed.
+- Fresh read-only review (6 Dec) found no Critical issues.
+  - **I1 (Important, decided 6 Dec by the owner: "Keep notice at attach").** The interview pins the notice **in force when the form is attached** (today `2026-12-2`), not the version the candidate accepted when applying (`applications.privacy_notice_version`).
+    - This is ruling R6, and no change was made.
+  - **M1 (fixed, test failed first).** An edit that kept the same form used to re-pin the notice to the current one. Now the form, version and notice are only rewritten when the form changes. A form change between the edit's read and its write makes the edit a conflict.
+    - An edit saved from an older screen still wins over a colleague's newer one ("last save wins"), as for every other interview field.
+  - **Second independent review (6 Dec, PR head 59b03a2): ready to merge, no Critical or Important issues.** Its three minor notes were fixed:
+    1. The code comment no longer overstates the stale-screen guard; it now states last-save-wins.
+    2. Attaching or switching to a form now needs `form:read`, both when scheduling and when editing. Keeping the current form or removing it does not. A test failed first.
+    3. This report now says "per interview", not "per candidate".
+  - **Minor items, deferred:**
+    - M2: the database takes the notice value from the app, with only a length check.
+    - M3: a draft save with a NULL evaluation clears the saved draft. The UI always sends it.
+    - M4: there are no race tests for a draft save against a cancel or outcome, or for an edit against a submit. The reviewer traced both and found no deadlock.
+
+**Release (later, after step 4):**
+- Add the 4 migrations to the release scripts' `EXPECTED_PENDING`.
+- Then: preflight → backup → restore-verify → rehearsal → migrate → post-checks.
+- Pull `main` into the main checkout only afterwards.
+
+---
+
+## 4. Audit of 5 Dec 2026 (branch `audit/2026-12-05`, merged as 50068f9, PR #11)
 
 A whole-codebase read-only security audit was run (Opus reviewer). The production build passes. Findings and what was done:
 
@@ -230,9 +318,10 @@ npm run db:verify-roles            # read-only privilege check (uses .env)
 
 ## 7. Next work, in order
 
-1. Review and merge `audit/2026-12-05`; the owner runs `npm run db:verify-roles` once.
+1. ~~Review and merge `audit/2026-12-05`; the owner runs `npm run db:verify-roles` once.~~ **Done:** merged as 50068f9 (PR #11), and `db:verify-roles` passed on the real DB on 5 Dec.
 2. Release step 4 (§5), after the privacy wording is approved.
-3. **Form Builder step 5: interview evaluation forms** (spec §5.3 and §10.5). Feedback writes move into database functions, with one submit for feedback and evaluation. Write a plan first (`docs/superpowers/plans/`), build on the test DB, review, then release separately.
+3. **Form Builder step 5: interview evaluation forms.** Built and reviewed on the test DB (§3a). Next: merge it, get the `2026-12-2` notice wording reviewed, then release it separately after step 4.
+3a. **Employee privacy notice.** Staff-authored feedback is personal data about the interviewer too. That needs its own employee notice, kept separate from the candidate notice. It is open and not built.
 4. **Milestone 7, release readiness:** security pass over the not-audited areas listed in §4, privacy, backup/restore drills, monitoring, and browser checks of every module.
 5. **Invitation hardening** (the open items in §4).
 6. **Petpooja integration**, last, only with the real API details. Do not build a guessed API or fake sales data. It goes in a Super Admin-only integration area, separate from any sales dashboard.

@@ -15,6 +15,8 @@ const ANSWERS = { permit: true, city: "Pune", why: "I like coffee.", mail: "asha
   site: "https://asha.example.test", years: 3, start: "2027-01-05", shift: "am", travel: "y", langs: ["en"] };
 const skey = () => `screening/2026/${randomUUID()}`;
 const BLOCK = /\n[ \t]*-- BEGIN screening block[\s\S]*?-- END screening block[^\n]*/;
+// Added after the screening block by Form Builder step 5 (20261205010300_evaluation_removal); checked in evaluation-removal.test.ts.
+const EVAL_BLOCK = /\n[ \t]*-- BEGIN evaluation block[\s\S]*?-- END evaluation block[^\n]*/;
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
 describe.skipIf(!enabled)("screening forms: removal and housekeeping (test database)", { timeout: 120_000 }, () => {
@@ -104,7 +106,7 @@ describe.skipIf(!enabled)("screening forms: removal and housekeeping (test datab
     const live = (await w.raw.query(`SELECT pg_get_functiondef('app_remove_candidate_core(uuid, uuid, uuid, timestamptz, text)'::regprocedure) AS d`)).rows[0].d as string;
     expect(live).toMatch(BLOCK);
     const fixture = readFileSync(path.join(__dirname, "fixtures", "remove-candidate-core-live.sql"), "utf8").replace(/;\s*$/, "");
-    expect(norm(live.replace(BLOCK, ""))).toBe(norm(fixture));
+    expect(norm(live.replace(EVAL_BLOCK, "").replace(BLOCK, ""))).toBe(norm(fixture));
   });
 
   it("housekeeping expires old links, deletes day-old staged uploads and is refused outside maintenance", async () => {

@@ -123,8 +123,9 @@ describe.skipIf(!enabled)("screening forms (test database)", { timeout: 120_000 
       expect((await w.as("b", "hr", `SELECT app_form_publish($1::uuid)`, [id])).error).toMatch(/not_found/);
     });
 
-    it("refuses initial-application and interview-evaluation templates for now", async () => {
-      for (const p of ["INITIAL_APPLICATION", "INTERVIEW_EVALUATION", "OUTLET_AUDIT"]) {
+    // Step 5 builds interview evaluation templates too (tests/db/evaluation-forms.test.ts); initial-application ones wait (D15).
+    it("refuses initial-application templates for now", async () => {
+      for (const p of ["INITIAL_APPLICATION", "OUTLET_AUDIT"]) {
         expect((await create("a", p)).error, p).toMatch(/form_family_not_available|form_bad_settings/);
       }
       for (const p of ["TECHNICAL_SCREENING", "ADDITIONAL_INFORMATION"]) expect((await create("a", p)).error, p).toBeUndefined();

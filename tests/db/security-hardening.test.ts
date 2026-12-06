@@ -59,6 +59,9 @@ const DEFINER_FUNCTIONS: Record<string, boolean> = {
   app_rform_send: true, app_rform_cancel: true, app_rform_allowed: true, app_rform_open: true, app_rform_upload: true,
   app_rform_unstage: true, app_rform_submit: true, cancel_screening_links: false,
   app_rform_housekeeping: false, app_rform_keys_in_use: false, // the daily job's account only (20261204000300_screening_removal)
+  // interview evaluation forms (step 5): feedback is written only through these two (20261205010200_feedback_functions);
+  // the interview trigger pins the evaluation version (20261205010000_evaluation_tables)
+  app_save_feedback_draft: true, app_submit_feedback: true, pin_interview_evaluation: false,
   // internal only
   app_remove_candidate_core: false, guard_application_candidate_removed: false, guard_employee_manager: false, record_employee_assignment: false, guard_employee_status: false, close_employee_assignment: false, app_candidate_profile_internal: false, app_password_matches: false, app_invitation_sender_ok: false, org_active_super_admins: false,
   guard_last_super_admin: false, guard_owner_is_super_admin: false, guard_session_changes: false, check_application_document_owner: false,

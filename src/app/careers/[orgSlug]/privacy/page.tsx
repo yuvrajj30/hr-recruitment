@@ -74,6 +74,11 @@ async function Notice({ params }: { params: Promise<{ orgSlug: string }> }) {
               <li>The job you applied for, when you applied, your application reference number, and how your application progresses.</li>
               <li>Notes {who}&apos;s HR staff add while considering your application.</li>
               <li>
+                If you are interviewed: the feedback and evaluation the people who interview you write about you, such as scores, a recommendation,
+                comments and answers to the questions of {who}&apos;s interview evaluation form. Only {who}&apos;s HR staff can see them, they are used
+                only to decide on your application, and they are removed with the rest of your application (see &quot;How long we keep it&quot;).
+              </li>
+              <li>
                 If {who}&apos;s HR staff send you a screening form by link: your answers and any photos or PDFs you upload with it. They are kept with your
                 application, only the same HR staff can see them, and they are removed with the rest of your application (see &quot;How long we keep it&quot;).
               </li>
@@ -100,8 +105,8 @@ async function Notice({ params }: { params: Promise<{ orgSlug: string }> }) {
             <p>
               If you are not hired, your personal details and resume are removed {months} month{months === 1 ? "" : "s"} after your last application with{" "}
               {who} was closed. Copies in security backups are deleted within a further {BACKUP_RETENTION_DAYS} days. What remains is only a record that an
-              application was made and how far it got, and any yes/no answers to screening questions (kept only for counts), with
-              nothing that identifies you.
+              application was made and how far it got, any yes/no answers to screening questions, and the scores, yes/no answers and
+              recommendations given in your interviews (all kept only for counts), with nothing that identifies you.
             </p>
             <p>If you are hired, your details become part of your employee records.</p>
           </Section>

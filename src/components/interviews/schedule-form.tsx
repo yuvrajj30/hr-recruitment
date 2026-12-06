@@ -21,6 +21,7 @@ export function ScheduleForm({
   timeZone,
   submitLabel,
   cancelHref,
+  evaluationForms,
 }: {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   initial: ScheduleFormValues;
@@ -28,6 +29,9 @@ export function ScheduleForm({
   timeZone: string;
   submitLabel: string;
   cancelHref: string;
+  // Published interview evaluation forms to choose from (Form Builder step 5), or null when this person may not read
+  // forms: the current choice is then kept as it is. A current form that is no longer offered stays listed.
+  evaluationForms: { id: string; title: string }[] | null;
 }) {
   const [state, formAction, pending] = useActionState(action, EMPTY_FORM_STATE);
   const values = state.values ?? initial;
@@ -108,6 +112,34 @@ export function ScheduleForm({
               </p>
             )}
           </fieldset>
+        )}
+      </FormSection>
+
+      <FormSection
+        title="Evaluation form"
+        description="Optional. Each interviewer fills it in with their feedback, and colleagues see the answers once they have submitted their own. It can be changed until the interview starts."
+      >
+        {evaluationForms === null ? (
+          <input type="hidden" name="evaluationTemplateId" value={values.evaluationTemplateId ?? ""} />
+        ) : (
+          <FormField
+            name="evaluationTemplateId"
+            label="Form"
+            optional
+            hint={evaluationForms.length === 0 ? "No evaluation form is published yet. Build one under Forms, with “The interviewers” as who fills it in." : undefined}
+            error={errors.evaluationTemplateId}
+          >
+            {(p) => (
+              <Select {...p} defaultValue={values.evaluationTemplateId ?? ""}>
+                <option value="">No evaluation form</option>
+                {evaluationForms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.title}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </FormField>
         )}
       </FormSection>
 

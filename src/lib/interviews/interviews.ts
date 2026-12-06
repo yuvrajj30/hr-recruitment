@@ -5,8 +5,10 @@ import { AuthError, ForbiddenError } from "@/lib/auth/errors";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/lib/db";
 import { staffDb } from "@/lib/db-context";
+import { type FieldDef, jsonTooLarge, validateAnswers } from "@/lib/forms/fields";
 import { applicationScope, isUuid, listAssignableRecruiters } from "@/lib/recruitment/applications";
 import { conflict, invalid, notFound, RecruitmentError } from "@/lib/recruitment/errors";
+import { PRIVACY_NOTICE_VERSION } from "@/lib/recruitment/privacy-rules";
 import { type AnyStage, checkMove, type PipelineStage, STAGE_LABELS } from "@/lib/recruitment/stages";
 import {
   canEditInterview,
@@ -59,6 +61,16 @@ const DB_REFUSALS: [string, () => Error][] = [
   ["interviews_one_active_per_round", () => conflict("Someone else scheduled an interview for this application at the same moment. Reload and try again.")],
   ["interview_started", () => invalid("This interview has already started, so its time and interviewers can no longer change. Cancel it and schedule a new round if needed.")],
   ["candidate_removed", () => notFound("That candidate")],
+  // Step 5: the feedback functions (migration 20261205010200) and the evaluation form of an interview.
+  ["participant_not_found", () => invalid("Only the interviewers of this interview can give feedback on it.")],
+  ["feedback_incomplete", () => invalid("Give an overall rating and a recommendation before submitting.")],
+  ["feedback_invalid", () => invalid("Check your feedback: ratings are 1 to 5 and each text is at most 4,000 characters.")],
+  ["feedback_no_evaluation", () => conflict("This interview has no evaluation form any more. Reload to see it.")],
+  ["form_answers_too_large", () => invalid("Your evaluation answers are too long. Shorten them and try again.")],
+  ["form_answer_invalid", () => invalid("Check the evaluation: answer every required question, with answers that fit the question.")],
+  ["evaluation_template_invalid", () => invalid("Choose a published interview evaluation form.", { evaluationTemplateId: "Choose a published evaluation form." })],
+  ["evaluation_locked", () => conflict("Feedback has already been started for this interview, so its evaluation form can no longer change.")],
+  ["not_found", () => notFound("That interview")],
   // The same interviewer saving their first feedback from two windows at once.
   ["interview_feedback_organization_id_participant_id_key", () => conflict("Your feedback was just saved from another window. Reload to see it.")],
 ];
@@ -264,7 +276,18 @@ export type FeedbackView = {
   recommendation: Recommendation | null;
   submittedAt: Date | null;
   updatedAt: Date;
+  // Form Builder step 5. The caller's own unsubmitted evaluation answers (null for anyone else's feedback: a draft is
+  // private to its author, and the database clears it on submit).
+  evaluationDraft: Record<string, unknown> | null;
+  // The submitted evaluation answers, when the interview has an evaluation form and this feedback is submitted and
+  // visible to the caller (row-level security decides, as for the feedback itself).
+  evaluation: EvaluationAnswer[] | null;
 };
+
+export type EvaluationAnswer = { key: string; label: string; type: string; value: unknown };
+
+// The evaluation form pinned on an interview: its questions, of the version HR attached (Ruling R4).
+export type InterviewEvaluation = { templateId: string; title: string; versionNumber: number; fields: FieldDef[] };
 
 export type InterviewDetail = InterviewListItem & {
   meetingLink: string | null;
@@ -283,7 +306,17 @@ export type InterviewDetail = InterviewListItem & {
   otherFeedback: FeedbackView[];
   othersHiddenUntilISubmit: boolean;
   candidateId: string;
+  evaluation: InterviewEvaluation | null;
 };
+
+// A version's fields as stored, with the optional parts filled in, so the shared answer checks can read them.
+function versionFields(json: unknown): FieldDef[] {
+  const list = Array.isArray(json) ? (json as Partial<FieldDef>[]) : [];
+  return list.map((f) => ({
+    key: String(f.key), label: String(f.label ?? f.key), description: f.description ?? null, type: f.type!,
+    required: Boolean(f.required), options: f.options ?? null, config: f.config ?? {},
+  }));
+}
 
 const feedbackSelect = {
   participantId: true,
@@ -301,12 +334,13 @@ const feedbackSelect = {
   recommendation: true,
   submittedAt: true,
   updatedAt: true,
+  evaluationDraft: true,
   interviewer: { select: { name: true } },
 } satisfies Prisma.InterviewFeedbackSelect;
 
 type FeedbackRow = Prisma.InterviewFeedbackGetPayload<{ select: typeof feedbackSelect }>;
 
-const toFeedbackView = (f: FeedbackRow, me: string): FeedbackView => ({
+const toFeedbackView = (f: FeedbackRow, me: string, evaluations: Map<string, EvaluationAnswer[]>): FeedbackView => ({
   participantId: f.participantId,
   interviewerName: f.interviewer.name,
   isMine: f.interviewerId === me,
@@ -325,6 +359,9 @@ const toFeedbackView = (f: FeedbackRow, me: string): FeedbackView => ({
   recommendation: f.recommendation,
   submittedAt: f.submittedAt,
   updatedAt: f.updatedAt,
+  evaluationDraft: f.interviewerId === me && !f.submittedAt && f.evaluationDraft && typeof f.evaluationDraft === "object" && !Array.isArray(f.evaluationDraft)
+    ? (f.evaluationDraft as Record<string, unknown>) : null,
+  evaluation: f.submittedAt ? (evaluations.get(f.participantId) ?? null) : null,
 });
 
 export async function getInterview(rawDb: Db, ctx: AuthContext, interviewId: string): Promise<InterviewDetail> {
@@ -343,6 +380,8 @@ export async function getInterview(rawDb: Db, ctx: AuthContext, interviewId: str
       updatedAt: true,
       createdBy: { select: { name: true } },
       application: { select: { ...listSelect.application.select, organizationCandidateId: true } },
+      evaluationTemplateId: true,
+      evaluationVersion: { select: { number: true, fields: true, template: { select: { title: true } } } },
     },
   });
   if (!row) throw notFound("That interview");
@@ -356,6 +395,18 @@ export async function getInterview(rawDb: Db, ctx: AuthContext, interviewId: str
     select: feedbackSelect,
     orderBy: { submittedAt: "asc" },
   });
+  // Submitted evaluations, by participant: row-level security returns the caller's own and, once theirs is in, their
+  // colleagues' (the same rule as the feedback). Drafts never reach this table (Ruling R1).
+  const evaluations = new Map<string, EvaluationAnswer[]>();
+  if (row.evaluationTemplateId) {
+    const subs = await db.formSubmission.findMany({
+      where: { organizationId, interviewParticipantId: { in: row.participants.map((p) => p.id) } },
+      select: { interviewParticipantId: true, answers: { orderBy: [{ fieldKey: "asc" }, { fileIndex: "asc" }], select: { fieldKey: true, fieldLabel: true, fieldType: true, value: true } } },
+    });
+    for (const s of subs) {
+      if (s.interviewParticipantId) evaluations.set(s.interviewParticipantId, s.answers.map((a) => ({ key: a.fieldKey, label: a.fieldLabel, type: a.fieldType, value: a.value ?? null })));
+    }
+  }
   const mine = feedback.find((f) => f.interviewerId === me) ?? null;
   const myState = myParticipant ? (mine ? (mine.submittedAt ? "submitted" : "draft") : "none") : null;
   const states = new Map<string, "draft" | "submitted">(mine && myParticipant ? [[myParticipant.id, mine.submittedAt ? "submitted" : "draft"]] : []);
@@ -371,12 +422,15 @@ export async function getInterview(rawDb: Db, ctx: AuthContext, interviewId: str
     participantRows: row.participants.map((p) => ({ participantId: p.id, userId: p.interviewerId, name: p.interviewer.user.name, isMe: p.interviewerId === me })),
     myParticipantId: myParticipant?.id ?? null,
     myFeedback: myState,
-    myFeedbackRow: mine ? toFeedbackView(mine, me) : null,
-    otherFeedback: feedback.filter((f) => f.interviewerId !== me && f.submittedAt).map((f) => toFeedbackView(f, me)),
+    myFeedbackRow: mine ? toFeedbackView(mine, me, evaluations) : null,
+    otherFeedback: feedback.filter((f) => f.interviewerId !== me && f.submittedAt).map((f) => toFeedbackView(f, me, evaluations)),
     // Only while feedback can still be written (the database relaxes the rule once an interview ended as a
     // no-show or was cancelled).
     othersHiddenUntilISubmit: Boolean(myParticipant) && myState !== "submitted" && row.participants.length > 1 && (row.status === "SCHEDULED" || row.status === "COMPLETED"),
     candidateId: row.application.organizationCandidateId,
+    evaluation: row.evaluationTemplateId && row.evaluationVersion
+      ? { templateId: row.evaluationTemplateId, title: row.evaluationVersion.template.title, versionNumber: row.evaluationVersion.number, fields: versionFields(row.evaluationVersion.fields) }
+      : null,
   };
 }
 
@@ -399,6 +453,17 @@ export async function getDecision(rawDb: Db, ctx: AuthContext, applicationId: st
 export async function listInterviewerOptions(rawDb: Db, ctx: AuthContext): Promise<{ id: string; name: string }[]> {
   requireInterviewRead(ctx);
   return listAssignableRecruiters(rawDb, ctx);
+}
+
+// Published interview evaluation forms of this organisation, to choose from when scheduling (Form Builder step 5). The
+// database checks the choice again when the interview is written (pin_interview_evaluation).
+export async function listEvaluationTemplates(rawDb: Db, ctx: AuthContext): Promise<{ id: string; title: string }[]> {
+  requirePermission(ctx, "form:read");
+  return staffDb(rawDb, ctx).formTemplate.findMany({
+    where: { organizationId: requireOrganizationId(ctx), family: "RECRUITMENT", purpose: "INTERVIEW_EVALUATION", status: "PUBLISHED", currentVersionId: { not: null } },
+    orderBy: [{ title: "asc" }, { id: "asc" }],
+    select: { id: true, title: true },
+  });
 }
 
 // What the scheduling form needs to know about the application.
@@ -479,6 +544,8 @@ async function checkInterviewers(db: Db, ctx: AuthContext, ids: string[]): Promi
 export async function scheduleInterview(deps: InterviewDeps, ctx: AuthContext, applicationId: string, input: ScheduleInput): Promise<{ id: string }> {
   const db = staffDb(deps.db, ctx); // the database checks who is asking (row-level security)
   requirePermission(ctx, "interview:schedule");
+  // Choosing an evaluation form means reading the organisation's forms (review note 2).
+  if (input.evaluationTemplateId) requirePermission(ctx, "form:read");
   const organizationId = requireOrganizationId(ctx);
   if (!isUuid(applicationId)) throw notFound("That application");
   const app = await db.application.findFirst({ where: { AND: [applicationScope(ctx), { id: applicationId }] }, select: { stage: true } });
@@ -509,6 +576,7 @@ export async function scheduleInterview(deps: InterviewDeps, ctx: AuthContext, a
           instructions: input.instructions,
           createdById: ctx.user.id,
           createdAt: deps.now,
+          ...evaluationColumns(input),
         },
         select: { id: true },
       });
@@ -532,6 +600,14 @@ export async function scheduleInterview(deps: InterviewDeps, ctx: AuthContext, a
   );
 }
 
+// The evaluation form chosen for an interview, with the candidate notice in force for it (Ruling R6): the database pins
+// the form's current version and keeps both unless the form or the notice changes.
+function evaluationColumns(input: ScheduleInput) {
+  return input.evaluationTemplateId
+    ? { evaluationTemplateId: input.evaluationTemplateId, evaluationNoticeVersion: PRIVACY_NOTICE_VERSION }
+    : { evaluationTemplateId: null, evaluationNoticeVersion: null, evaluationVersionId: null };
+}
+
 async function loadScheduled(db: Db, organizationId: string, interviewId: string) {
   if (!isUuid(interviewId)) throw notFound("That interview");
   const row = await db.interview.findFirst({
@@ -542,6 +618,7 @@ async function loadScheduled(db: Db, organizationId: string, interviewId: string
       scheduledStart: true,
       scheduledEnd: true,
       applicationId: true,
+      evaluationTemplateId: true,
       participants: { select: { id: true, interviewerId: true } },
     },
   });
@@ -582,6 +659,10 @@ export async function updateInterview(deps: InterviewDeps, ctx: AuthContext, int
   }
   const moved = current.scheduledStart.getTime() !== input.start.getTime() || current.scheduledEnd.getTime() !== input.end.getTime();
   if (moved && input.start.getTime() <= deps.now.getTime()) throw invalid("Choose a time in the future.", { start: "Choose a time in the future." });
+  // Keeping the current form needs nothing more; attaching or switching to another form means reading the
+  // organisation's forms (review note 2). Taking a form away does not.
+  const sameForm = (input.evaluationTemplateId ?? null) === current.evaluationTemplateId;
+  if (!sameForm && input.evaluationTemplateId) requirePermission(ctx, "form:read");
 
   const keep = new Set(input.participantIds);
   const removed = current.participants.filter((p) => !keep.has(p.interviewerId));
@@ -591,8 +672,11 @@ export async function updateInterview(deps: InterviewDeps, ctx: AuthContext, int
 
   await guarded(() =>
     db.$transaction(async (tx) => {
+      // The same form keeps the version and notice pinned when it was attached (review M1). The where clause only
+      // makes sure the form did not change between the read above and this write; like the other fields, an edit
+      // saved from an older screen still wins over a colleague's newer one (last save wins).
       const updated = await tx.interview.updateMany({
-        where: { id: interviewId, organizationId, status: "SCHEDULED" },
+        where: { id: interviewId, organizationId, status: "SCHEDULED", evaluationTemplateId: current.evaluationTemplateId },
         data: {
           type: input.type,
           roundName: input.roundName,
@@ -601,6 +685,7 @@ export async function updateInterview(deps: InterviewDeps, ctx: AuthContext, int
           meetingLink: input.meetingLink,
           location: input.location,
           instructions: input.instructions,
+          ...(sameForm ? {} : evaluationColumns(input)),
         },
       });
       if (updated.count !== 1) throw conflict("This interview was changed by someone else. Reload to see its current state.");
@@ -678,63 +763,66 @@ export async function cancelInterview(deps: InterviewDeps, ctx: AuthContext, int
   );
 }
 
-// The caller's own feedback: saved as a draft (private to them) or submitted (final; colleagues then see it).
-export async function saveFeedback(deps: InterviewDeps, ctx: AuthContext, interviewId: string, input: FeedbackInput, intent: "draft" | "submit"): Promise<void> {
-  const db = staffDb(deps.db, ctx); // the database checks who is asking (row-level security)
+// The caller's own feedback, with their evaluation answers when the interview has an evaluation form: saved as a draft
+// (private to them) or submitted (final; colleagues then see it). Step 5: written only by the database functions
+// app_save_feedback_draft and app_submit_feedback (migration 20261205010200), which take the locks of design 5.6 and
+// submit feedback and evaluation together, in one transaction. The checks here only give earlier, clearer messages.
+export async function saveFeedback(
+  deps: InterviewDeps,
+  ctx: AuthContext,
+  interviewId: string,
+  input: FeedbackInput,
+  intent: "draft" | "submit",
+  evaluation: Record<string, unknown> | null = null,
+): Promise<void> {
+  const db = staffDb(deps.db, ctx); // the database checks who is asking (row-level security and the functions)
   requirePermission(ctx, "feedback:submit");
   const organizationId = requireOrganizationId(ctx);
   if (!isUuid(interviewId)) throw notFound("That interview");
   const interview = await db.interview.findFirst({
     where: { AND: [interviewScope(organizationId), { id: interviewId }] },
-    select: { status: true, scheduledStart: true, participants: { where: { interviewerId: ctx.user.id }, select: { id: true } } },
+    select: {
+      status: true, scheduledStart: true, participants: { where: { interviewerId: ctx.user.id }, select: { id: true } },
+      evaluationVersion: { select: { fields: true } },
+    },
   });
   if (!interview) throw notFound("That interview");
-  const participant = interview.participants[0];
-  if (!participant) throw invalid("Only the interviewers of this interview can give feedback on it.");
+  if (!interview.participants[0]) throw invalid("Only the interviewers of this interview can give feedback on it.");
   if (!((interview.status === "SCHEDULED" || interview.status === "COMPLETED") && interview.scheduledStart.getTime() <= deps.now.getTime())) {
     throw invalid("Feedback can be given once the interview has started, and not for a cancelled or no-show interview.");
   }
-  const data = {
-    technicalKnowledge: input.ratings.technicalKnowledge ?? null,
-    communication: input.ratings.communication ?? null,
-    problemSolving: input.ratings.problemSolving ?? null,
-    confidence: input.ratings.confidence ?? null,
-    relevantExperience: input.ratings.relevantExperience ?? null,
-    roleSuitability: input.ratings.roleSuitability ?? null,
-    overallRating: input.ratings.overallRating ?? null,
-    strengths: input.strengths,
-    weaknesses: input.weaknesses,
-    notes: input.notes,
-    recommendation: input.recommendation,
-    submittedAt: intent === "submit" ? deps.now : null,
-  };
+  checkEvaluation(interview.evaluationVersion ? versionFields(interview.evaluationVersion.fields) : null, evaluation, intent);
+  const feedback = { ...input.ratings, strengths: input.strengths, weaknesses: input.weaknesses, notes: input.notes, recommendation: input.recommendation };
+  const args = [interviewId, JSON.stringify(feedback), evaluation === null ? null : JSON.stringify(evaluation), deps.client.ipAddress, deps.client.userAgent] as const;
+  await guarded(async () => {
+    if (intent === "submit") {
+      await db.$queryRaw`SELECT app_submit_feedback(${args[0]}::uuid, ${args[1]}::jsonb, ${args[2]}::jsonb, ${args[3]}::text, ${args[4]}::text)::text AS id`;
+    } else {
+      // The function returns nothing (void), which Prisma cannot read: select a plain value from it instead.
+      await db.$queryRaw`SELECT 1 AS ok FROM app_save_feedback_draft(${args[0]}::uuid, ${args[1]}::jsonb, ${args[2]}::jsonb, ${args[3]}::text, ${args[4]}::text)`;
+    }
+  });
+}
 
-  await guarded(() =>
-    db.$transaction(async (tx) => {
-      const existing = await tx.interviewFeedback.findFirst({ where: { organizationId, participantId: participant.id }, select: { id: true, submittedAt: true } });
-      if (existing?.submittedAt) throw conflict("Your feedback has already been submitted and cannot be changed.");
-      if (existing) {
-        const updated = await tx.interviewFeedback.updateMany({ where: { id: existing.id, organizationId, interviewerId: ctx.user.id, submittedAt: null }, data });
-        if (updated.count !== 1) throw conflict("Your feedback has already been submitted and cannot be changed.");
-      } else {
-        await tx.interviewFeedback.create({ data: { ...data, organizationId, participantId: participant.id, interviewerId: ctx.user.id, createdAt: deps.now } });
-      }
-      if (intent === "submit") {
-        await deps.writeAudit(tx, {
-          organizationId,
-          actorUserId: ctx.user.id,
-          action: "feedback.submitted",
-          entityType: "interview",
-          entityId: interviewId,
-          // Only that it was submitted: no scores or words, which colleagues must not see before submitting theirs
-          // (the audit log is readable by Super Admins, who may be interviewers too).
-          metadata: {},
-          ...deps.client,
-          now: deps.now,
-        });
-      }
-    }),
-  );
+// The evaluation answers, checked before the database checks them again: only questions of the form, within the size
+// limit, and on submit complete and valid. Messages are keyed "evaluation.<question key>" for the screen.
+function checkEvaluation(fields: FieldDef[] | null, evaluation: Record<string, unknown> | null, intent: "draft" | "submit"): void {
+  if (!fields) {
+    if (evaluation !== null) throw invalid("This interview has no evaluation form. Reload to see it.");
+    return;
+  }
+  const answers = evaluation ?? {};
+  if (jsonTooLarge(JSON.stringify(answers))) throw invalid("Your evaluation answers are too long. Shorten them and try again.");
+  const errors = validateAnswers(fields, answers, {});
+  const keys = new Set(fields.filter((f) => f.type !== "SECTION").map((f) => f.key));
+  // A draft may be incomplete: only questions that are not in the form are refused.
+  const relevant = intent === "submit" ? Object.entries(errors) : Object.entries(errors).filter(([key]) => !keys.has(key));
+  if (relevant.length > 0) {
+    throw invalid(
+      intent === "submit" ? "Check the evaluation: answer every required question, with answers that fit the question." : "Some answers are not questions of this evaluation form. Reload the page.",
+      Object.fromEntries(relevant.map(([key, message]) => [`evaluation.${key}`, message])),
+    );
+  }
 }
 
 // Why this decision cannot be recorded for an application in `stage`, or null when it can.

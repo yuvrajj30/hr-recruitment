@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { durationMinutes, formatSlot, InterviewStatusBadge, RecommendationBadge, roundTitle, typeLabel } from "@/components/interviews/interview-bits";
 import { FeedbackForm, InterviewStatusControls } from "@/components/interviews/interview-controls";
+import { AnswersView } from "@/components/forms/internal-bits";
 import { NoAccess, StageBadge } from "@/components/recruitment/job-bits";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -121,9 +122,14 @@ async function InterviewContent({ params, searchParams }: { params: Promise<{ in
               </CardHeader>
               <CardBody>
                 {interview.myFeedback === "submitted" && interview.myFeedbackRow ? (
-                  <FeedbackCard f={interview.myFeedbackRow} timezone={timezone} />
+                  <FeedbackCard f={interview.myFeedbackRow} timezone={timezone} evaluation={interview.evaluation} />
                 ) : canWriteFeedback && feedbackIsOpen ? (
-                  <FeedbackForm interviewId={interview.id} initial={toFeedbackValues(interview.myFeedbackRow)} />
+                  <FeedbackForm
+                    interviewId={interview.id}
+                    initial={toFeedbackValues(interview.myFeedbackRow)}
+                    evaluation={interview.evaluation}
+                    initialEvaluation={interview.myFeedbackRow?.evaluationDraft ?? null}
+                  />
                 ) : (
                   <p className="text-[13px] text-fg-muted">Nothing to do yet.</p>
                 )}
@@ -146,7 +152,7 @@ async function InterviewContent({ params, searchParams }: { params: Promise<{ in
               ) : interview.otherFeedback.length === 0 ? (
                 <p className="text-[13px] text-fg-muted">No feedback has been submitted yet.</p>
               ) : (
-                interview.otherFeedback.map((f) => <FeedbackCard key={f.participantId} f={f} timezone={timezone} />)
+                interview.otherFeedback.map((f) => <FeedbackCard key={f.participantId} f={f} timezone={timezone} evaluation={interview.evaluation} />)
               )}
             </CardBody>
           </Card>
@@ -169,6 +175,12 @@ async function InterviewContent({ params, searchParams }: { params: Promise<{ in
                   <span className="block font-normal text-fg-muted">{durationMinutes(interview.start, interview.end)} minutes</span>
                 </Detail>
                 <Detail label="Kind">{typeLabel(interview.type)}</Detail>
+                {interview.evaluation && (
+                  <Detail label="Evaluation form">
+                    {interview.evaluation.title}
+                    <span className="block font-normal text-fg-muted">Version {interview.evaluation.versionNumber}</span>
+                  </Detail>
+                )}
                 {interview.location && <Detail label="Where">{interview.location}</Detail>}
                 {interview.meetingLink && (
                   <Detail label="Meeting link">
@@ -236,7 +248,7 @@ function toFeedbackValues(f: FeedbackView | null): Record<string, string | undef
   };
 }
 
-function FeedbackCard({ f, timezone }: { f: FeedbackView; timezone: string }) {
+function FeedbackCard({ f, timezone, evaluation }: { f: FeedbackView; timezone: string; evaluation: InterviewDetail["evaluation"] }) {
   const scored = RATING_CRITERIA.filter((c) => f.ratings[c.key] != null);
   return (
     <article className="rounded-md border border-border p-4 text-[13px]">
@@ -269,6 +281,12 @@ function FeedbackCard({ f, timezone }: { f: FeedbackView; timezone: string }) {
             <p className="mt-0.5 whitespace-pre-line text-fg">{text}</p>
           </div>
         ) : null,
+      )}
+      {evaluation && f.evaluation && (
+        <section className="mt-4 border-t border-border pt-3">
+          <p className="mb-2 text-xs font-medium text-fg-muted">{evaluation.title}</p>
+          <AnswersView fields={evaluation.fields} answers={Object.fromEntries(f.evaluation.map((a) => [a.key, a.value]))} files={[]} />
+        </section>
       )}
     </article>
   );

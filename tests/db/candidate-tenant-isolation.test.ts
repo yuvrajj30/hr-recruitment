@@ -120,6 +120,7 @@ describe.skipIf(!enabled)("candidate data is isolated per organisation (test dat
     const iv = (await raw.query(`INSERT INTO interviews (id, organization_id, application_id, round_number, type, status, scheduled_start, scheduled_end, location, created_by_id, updated_at)
       VALUES (gen_random_uuid(), $1, $2, 1, 'IN_PERSON', 'COMPLETED', now() - interval '2 days', now() - interval '2 days' + interval '30 minutes', 'Outlet A', $3, now()) RETURNING id`, [w.a.org, f.appA, w.a.user.hr])).rows[0].id;
     const seat = (await raw.query(`INSERT INTO interview_participants (id, organization_id, interview_id, interviewer_id) VALUES (gen_random_uuid(), $1, $2, $3) RETURNING id`, [w.a.org, iv, w.a.user.hr])).rows[0].id;
+    f.interviewA = iv;
     f.feedbackA = (await raw.query(`INSERT INTO interview_feedback (id, organization_id, participant_id, interviewer_id, overall_rating, recommendation, strengths, submitted_at, updated_at)
       VALUES (gen_random_uuid(), $1, $2, $3, 4, 'RECOMMEND', 'Feedback written in A', now(), now()) RETURNING id`, [w.a.org, seat, w.a.user.hr])).rows[0].id;
   }, 90_000);
@@ -296,9 +297,12 @@ describe.skipIf(!enabled)("candidate data is isolated per organisation (test dat
       expect(await count("b", who, "interview_feedback", "id", f.feedbackA!)).toBe(0);
       expect(await count("a", who, "interview_feedback", "id", f.feedbackA!)).toBe(1);
     }
+    // Since step 5 nobody writes feedback directly (only through app_save_feedback_draft / app_submit_feedback).
     const r = await asHr("b", `UPDATE interview_feedback SET strengths = 'x' WHERE id = $1`, [f.feedbackA]);
-    expect(r.error).toBeUndefined();
-    expect(r.rowCount).toBe(0);
+    expect(r.error).toMatch(/permission denied/);
+    // And through the function, an interview of A is simply not found for B.
+    const viaFunction = await asHr("b", `SELECT 1 FROM app_save_feedback_draft($1::uuid, '{"strengths": "x"}'::jsonb, NULL, NULL, NULL)`, [f.interviewA]);
+    expect(viaFunction.error).toMatch(/not_found/);
     expect((await raw.query(`SELECT strengths FROM interview_feedback WHERE id = $1`, [f.feedbackA])).rows[0].strengths).toBe("Feedback written in A");
   });
 

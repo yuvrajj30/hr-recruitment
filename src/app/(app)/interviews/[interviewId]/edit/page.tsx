@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
-import { getInterview, type InterviewDetail, listInterviewerOptions } from "@/lib/interviews/interviews";
+import { getInterview, type InterviewDetail, listEvaluationTemplates, listInterviewerOptions } from "@/lib/interviews/interviews";
 import { canEditInterview, dateToZonedInput } from "@/lib/interviews/rules";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
@@ -42,7 +42,16 @@ async function EditInterviewContent({ params }: { params: Promise<{ interviewId:
     throw error;
   }
   const back = `/interviews/${interview.id}`;
-  const [options, { timezone }] = await Promise.all([listInterviewerOptions(db, auth), getOrganizationSettings(db, auth)]);
+  const [options, { timezone }, published] = await Promise.all([
+    listInterviewerOptions(db, auth),
+    getOrganizationSettings(db, auth),
+    auth.permissions.has("form:read") ? listEvaluationTemplates(db, auth) : Promise.resolve(null),
+  ]);
+  // The current evaluation form stays a choice even if it is no longer published (keeping it keeps its pinned version).
+  const current = interview.evaluation;
+  const evaluationForms = published && current && !published.some((f) => f.id === current.templateId)
+    ? [...published, { id: current.templateId, title: `${current.title} (current, no longer published)` }]
+    : published;
   // Current interviewers who can no longer be chosen (for example, their role changed) still appear, so they
   // are not removed by accident; the server refuses to ADD anyone who is not eligible.
   const known = new Set(options.map((o) => o.id));
@@ -70,9 +79,11 @@ async function EditInterviewContent({ params }: { params: Promise<{ interviewId:
             location: interview.location ?? "",
             instructions: interview.instructions ?? "",
             participantIds: interview.participantRows.map((p) => p.userId).join(","),
+            evaluationTemplateId: interview.evaluation?.templateId ?? "",
           }}
           interviewers={interviewers}
           timeZone={timezone}
+          evaluationForms={evaluationForms}
           submitLabel="Save changes"
           cancelHref={back}
         />

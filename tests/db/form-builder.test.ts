@@ -187,7 +187,8 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
 
   it("checks titles, settings, fields and the voucher roles", async () => {
     // Step 4 opened the screening purposes (tests/db/screening-forms.test.ts); the other recruitment purposes stay closed.
-    expect(await refusal(create("hr", ["Evaluation", null, "RECRUITMENT", "INTERVIEW_EVALUATION", null, null, null]))).toMatch(/form_family_not_available/);
+    // Step 5 builds interview evaluation templates (tests/db/evaluation-forms.test.ts); initial-application ones still wait (D15).
+    expect(await refusal(create("hr", ["Application", null, "RECRUITMENT", "INITIAL_APPLICATION", null, null, null]))).toMatch(/form_family_not_available/);
     expect(await refusal(create("hr", ["  ", null, "INTERNAL", "GENERAL", "HR_ASSIGNS", "NONE", "NONE"]))).toMatch(/form_title_invalid/);
     expect(await refusal(create("hr", ["Petty cash", null, "INTERNAL", "VOUCHER", "STAFF_STARTS", "OUTLET", "HR_REVIEW"]))).toMatch(/form_bad_settings/);
     expect(await refusal(create("hr", ["Petty cash", null, "INTERNAL", "VOUCHER", "HR_ASSIGNS", "OUTLET", "APPROVAL"]))).toMatch(/form_bad_settings/);

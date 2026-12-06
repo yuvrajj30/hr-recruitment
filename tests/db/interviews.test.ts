@@ -138,7 +138,7 @@ describe.skipIf(!enabled)("interviews, feedback and decisions (test database)", 
 
   const slot = (hoursAhead: number, participantIds: string[], over: Partial<ScheduleInput> = {}): ScheduleInput => {
     const start = new Date(Date.now() + hoursAhead * HOUR);
-    return { type: "IN_PERSON", start, end: new Date(start.getTime() + 45 * 60_000), roundName: "Trial shift", meetingLink: null, location: "Main outlet", instructions: "Ask about weekend availability.", participantIds, ...over };
+    return { type: "IN_PERSON", start, end: new Date(start.getTime() + 45 * 60_000), roundName: "Trial shift", meetingLink: null, location: "Main outlet", instructions: "Ask about weekend availability.", participantIds, evaluationTemplateId: null, ...over };
   };
   // Moves an interview into the past (owner account: the app cannot do this).
   const startedAgo = (interviewId: string) =>
@@ -287,9 +287,12 @@ describe.skipIf(!enabled)("interviews, feedback and decisions (test database)", 
     expect((await getInterview(db, w.hr, id)).myFeedbackRow).toMatchObject({ strengths: "Draft thoughts", submittedAt: null });
 
     await saveFeedback(w.deps(), w.hr, id, feedback(), "submit");
-    // The audit record says only that feedback was submitted: no scores (Super Admins can read the audit log).
-    expect(w.entries.at(-1)).toMatchObject({ action: "feedback.submitted", metadata: {} });
-    expect(JSON.stringify(w.entries)).not.toContain("Calm under pressure");
+    // The audit record (written by app_submit_feedback since step 5) says only that feedback was submitted: no scores
+    // or words (Super Admins can read the audit log).
+    const audit = await owner.auditLog.findMany({ where: { organizationId: w.org.id, entityId: id, action: "feedback.submitted" } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actorUserId: w.users.hr.id, entityType: "interview", metadata: {} });
+    expect(JSON.stringify(audit)).not.toContain("Calm under pressure");
     // The other interviewer (who has not submitted) still cannot see it; a non-participant HR Manager can.
     const saView = await getInterview(db, w.sa, id);
     expect(saView.otherFeedback).toEqual([]);
@@ -307,16 +310,17 @@ describe.skipIf(!enabled)("interviews, feedback and decisions (test database)", 
     await startedAgo(id);
     await saveFeedback(w.deps(), w.hr, id, feedback(), "submit");
     await expect(saveFeedback(w.deps(), w.hr, id, feedback({ strengths: "changed" }), "submit")).rejects.toMatchObject({ code: "conflict" });
-    // Directly: the author cannot change it (the row is no longer editable), and the Super Admin cannot either.
+    // Directly: since step 5 the app's account cannot write feedback at all, only through app_save_feedback_draft and
+    // app_submit_feedback, so the author cannot change it and the Super Admin cannot either.
     for (const who of [w.users.hr.id, w.users.sa.id]) {
-      expect((await asStaff(who, w.org.id, `UPDATE interview_feedback SET strengths = 'tampered' WHERE organization_id = $1`, [w.org.id])).rowCount).toBe(0);
+      expect((await asStaff(who, w.org.id, `UPDATE interview_feedback SET strengths = 'tampered' WHERE organization_id = $1`, [w.org.id])).error).toMatch(/permission denied/);
     }
     // Writing feedback under someone else's name, or for someone else's place on the interview, is refused.
     const saParticipant = (await owner.interviewParticipant.findFirstOrThrow({ where: { interviewId: id, interviewerId: w.users.sa.id } })).id;
     const forged = await asStaff(w.users.hr.id, w.org.id, `INSERT INTO interview_feedback (id, organization_id, participant_id, interviewer_id, overall_rating, recommendation, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 1, 'REJECT', now())`, [w.org.id, saParticipant, w.users.sa.id]);
-    expect(forged.error).toMatch(/row-level security|not allowed/); // the trigger answers first; the policy would refuse it too
+    expect(forged.error).toMatch(/permission denied/); // no direct writes; the functions only ever write the caller's own seat
     const wrongSeat = await asStaff(w.users.hr.id, w.org.id, `INSERT INTO interview_feedback (id, organization_id, participant_id, interviewer_id, overall_rating, recommendation, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 1, 'REJECT', now())`, [w.org.id, saParticipant, w.users.hr.id]);
-    expect(wrongSeat.error).toMatch(/not allowed/);
+    expect(wrongSeat.error).toMatch(/permission denied/);
     // Nobody can be taken off a started interview (so feedback can never be removed with its interviewer).
     await expect(updateInterview(w.deps(), w.sa, id, slot(48, [w.users.sa.id]))).rejects.toMatchObject({ code: "invalid" });
     const hrParticipant = (await owner.interviewParticipant.findFirstOrThrow({ where: { interviewId: id, interviewerId: w.users.hr.id } })).id;
@@ -430,7 +434,9 @@ describe.skipIf(!enabled)("interviews, feedback and decisions (test database)", 
     // Directly: no new feedback, decision or interview text about the removed person.
     const seat = (await owner.interviewParticipant.findFirstOrThrow({ where: { interviewId: done.id } })).id;
     const fb = await asStaff(w.users.hr.id, w.org.id, `INSERT INTO interview_feedback (id, organization_id, participant_id, interviewer_id, notes, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, 'more about her', now())`, [w.org.id, seat, w.users.hr.id]);
-    expect(fb.error).toMatch(/candidate_removed/);
+    expect(fb.error).toMatch(/permission denied/);
+    const viaFunction = await asStaff(w.users.hr.id, w.org.id, `SELECT 1 FROM app_save_feedback_draft($1::uuid, '{"notes": "more about her"}'::jsonb, NULL, NULL, NULL)`, [done.id]);
+    expect(viaFunction.error).toMatch(/candidate_removed/);
     const dec = await asStaff(w.users.hr.id, w.org.id, `INSERT INTO hiring_decisions (id, organization_id, application_id, outcome, rationale, decided_by_id) VALUES (gen_random_uuid(), $1, $2, 'REJECTED', 'more about her', $3)`, [w.org.id, app.id, w.users.hr.id]);
     expect(dec.error).toMatch(/candidate_removed/);
     expect((await asStaff(w.users.hr.id, w.org.id, `UPDATE interviews SET instructions = 'more about her' WHERE id = $1`, [online.id])).error).toMatch(/interview_closed/);
