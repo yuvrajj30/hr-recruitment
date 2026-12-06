@@ -544,6 +544,8 @@ async function checkInterviewers(db: Db, ctx: AuthContext, ids: string[]): Promi
 export async function scheduleInterview(deps: InterviewDeps, ctx: AuthContext, applicationId: string, input: ScheduleInput): Promise<{ id: string }> {
   const db = staffDb(deps.db, ctx); // the database checks who is asking (row-level security)
   requirePermission(ctx, "interview:schedule");
+  // Choosing an evaluation form means reading the organisation's forms (review note 2).
+  if (input.evaluationTemplateId) requirePermission(ctx, "form:read");
   const organizationId = requireOrganizationId(ctx);
   if (!isUuid(applicationId)) throw notFound("That application");
   const app = await db.application.findFirst({ where: { AND: [applicationScope(ctx), { id: applicationId }] }, select: { stage: true } });
@@ -657,6 +659,10 @@ export async function updateInterview(deps: InterviewDeps, ctx: AuthContext, int
   }
   const moved = current.scheduledStart.getTime() !== input.start.getTime() || current.scheduledEnd.getTime() !== input.end.getTime();
   if (moved && input.start.getTime() <= deps.now.getTime()) throw invalid("Choose a time in the future.", { start: "Choose a time in the future." });
+  // Keeping the current form needs nothing more; attaching or switching to another form means reading the
+  // organisation's forms (review note 2). Taking a form away does not.
+  const sameForm = (input.evaluationTemplateId ?? null) === current.evaluationTemplateId;
+  if (!sameForm && input.evaluationTemplateId) requirePermission(ctx, "form:read");
 
   const keep = new Set(input.participantIds);
   const removed = current.participants.filter((p) => !keep.has(p.interviewerId));
@@ -666,9 +672,9 @@ export async function updateInterview(deps: InterviewDeps, ctx: AuthContext, int
 
   await guarded(() =>
     db.$transaction(async (tx) => {
-      // The same form keeps the version and notice pinned when it was attached (review M1); the form must still be the
-      // one read above, or this edit was made on a stale screen.
-      const sameForm = (input.evaluationTemplateId ?? null) === current.evaluationTemplateId;
+      // The same form keeps the version and notice pinned when it was attached (review M1). The where clause only
+      // makes sure the form did not change between the read above and this write; like the other fields, an edit
+      // saved from an older screen still wins over a colleague's newer one (last save wins).
       const updated = await tx.interview.updateMany({
         where: { id: interviewId, organizationId, status: "SCHEDULED", evaluationTemplateId: current.evaluationTemplateId },
         data: {

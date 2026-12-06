@@ -154,7 +154,7 @@ It contains no passwords, connection strings or personal data. Those live in git
   - The candidate notice is now version **`2026-12-2`** (`privacy-rules.ts`, `/careers/<org>/privacy`). It explains how interview evaluations about the candidate are used and kept.
   - **The wording must be reviewed before any production release.**
   - An employee notice for staff-authored feedback is a separate open item (§7).
-- **The notice version is pinned per candidate.** `interviews.evaluation_notice_version` is set when the form is attached, and copied onto the evaluation on submit. A notice that becomes current later never changes it.
+- **The notice version is pinned per interview.** `interviews.evaluation_notice_version` is set when the form is attached, and copied onto the evaluation on submit. A notice that becomes current later never changes it.
 - **Drafts:**
   - visible only to their author (the RLS and read paths are tested);
   - size-limited;
@@ -179,7 +179,12 @@ It contains no passwords, connection strings or personal data. Those live in git
 - Fresh read-only review (6 Dec) found no Critical issues.
   - **I1 (Important, decided 6 Dec by the owner: "Keep notice at attach").** The interview pins the notice **in force when the form is attached** (today `2026-12-2`), not the version the candidate accepted when applying (`applications.privacy_notice_version`).
     - This is ruling R6, and no change was made.
-  - **M1 (fixed, test failed first).** An edit that kept the same form used to re-pin the notice to the current one. Now the form, version and notice are only rewritten when the form changes. A concurrent form change makes the edit a conflict.
+  - **M1 (fixed, test failed first).** An edit that kept the same form used to re-pin the notice to the current one. Now the form, version and notice are only rewritten when the form changes. A form change between the edit's read and its write makes the edit a conflict.
+    - An edit saved from an older screen still wins over a colleague's newer one ("last save wins"), as for every other interview field.
+  - **Second independent review (6 Dec, PR head 59b03a2): ready to merge, no Critical or Important issues.** Its three minor notes were fixed:
+    1. The code comment no longer overstates the stale-screen guard; it now states last-save-wins.
+    2. Attaching or switching to a form now needs `form:read`, both when scheduling and when editing. Keeping the current form or removing it does not. A test failed first.
+    3. This report now says "per interview", not "per candidate".
   - **Minor items, deferred:**
     - M2: the database takes the notice value from the app, with only a length check.
     - M3: a draft save with a NULL evaluation clears the saved draft. The UI always sends it.

@@ -133,6 +133,34 @@ describe.skipIf(!enabled)("interview services with an evaluation form (test data
     expect(row).toEqual({ t: t.template, v: t.version, n: "2026-12-1", location: "Back room" });
   });
 
+  it("choosing or changing a form needs form:read; keeping the current one does not (review note 2)", async () => {
+    const hr = await as("a", "hr");
+    // The HR Manager's own session, but an app-side context without form:read.
+    const noForms = await giveSession(w.owner, {
+      sessionId: "00000000-0000-0000-0000-000000000000",
+      user: hr.user,
+      organization: hr.organization,
+      memberId: null,
+      expiresAt: new Date(),
+      absoluteExpiresAt: new Date(),
+      roleKeys: ["HR_MANAGER"],
+      permissions: new Set(ROLE_PERMISSIONS.HR_MANAGER.filter((p) => p !== "form:read")),
+    });
+    const t = await w.rawEvalTemplate("a");
+    const c = await w.candidate("a", "SHORTLISTED", "NoRead");
+    await expect(scheduleInterview(deps(), noForms, c.app, slot("a", { evaluationTemplateId: t.template }))).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await w.raw.query(`SELECT count(*)::int AS n FROM interviews WHERE application_id = $1`, [c.app])).rows[0].n).toBe(0);
+    // Scheduling without a form still works without form:read.
+    const { id } = await scheduleInterview(deps(), noForms, c.app, slot("a"));
+    const start = (await w.raw.query(`SELECT scheduled_start AS s, scheduled_end AS e FROM interviews WHERE id = $1`, [id])).rows[0];
+    const edit = (over: Partial<ScheduleInput>) => updateInterview(deps(), noForms, id, { ...slot("a", over), start: start.s, end: start.e });
+    await expect(edit({ evaluationTemplateId: t.template })).rejects.toBeInstanceOf(ForbiddenError);
+    // With the form attached by someone who may read forms, an edit that keeps it goes through without form:read.
+    await updateInterview(deps(), hr, id, { ...slot("a", { evaluationTemplateId: t.template }), start: start.s, end: start.e });
+    await edit({ evaluationTemplateId: t.template, location: "Kept form" });
+    expect((await w.raw.query(`SELECT evaluation_template_id::text AS t, location FROM interviews WHERE id = $1`, [id])).rows[0]).toEqual({ t: t.template, location: "Kept form" });
+  });
+
   it("shows the form's questions, and my draft answers only to me", async () => {
     const { t, id } = await evaluated();
     await saveFeedback(deps(), await as("a", "hr"), id, feedback(), "draft", { skill: 3, summary: "So far so good" });
