@@ -277,7 +277,7 @@ describe.skipIf(!enabled)("row-level security, directly in PostgreSQL (test data
     expect((await as(HR(), `SELECT * FROM app_public_organization($1)`, [`rls-a-${tag}`])).rows).toEqual([]); // public pages only
     // ...and cannot write to those tables directly, however well-formed the row.
     expect((await as(pubA, `INSERT INTO applications (id, organization_id, reference_number, organization_candidate_id, job_id, consent_accepted_at, updated_at)
-                             VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now())`, [f.orgA, `RLS-P-${rnd()}`, f.ocA, f.jobA])).error).toMatch(/row-level security/);
+                             VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now())`, [f.orgA, `RLS-P-${rnd()}`, f.ocA, f.jobA])).error).toMatch(/not_found/); // the own-organisation trigger (20261207040000) answers before row-level security
     expect((await as(pubA, `UPDATE applications SET stage = 'SELECTED' WHERE id = $1`, [f.appA])).rowCount).toBe(0);
     expect((await as(pubA, `UPDATE organization_candidates SET notes = 'x'`)).rowCount).toBe(0);
     expect((await as(pubA, `INSERT INTO application_status_history (id, organization_id, application_id, from_stage, to_stage) VALUES (gen_random_uuid(), $1, $2, 'APPLIED', 'SELECTED')`, [f.orgA, f.appA])).error).toMatch(/row-level security/);

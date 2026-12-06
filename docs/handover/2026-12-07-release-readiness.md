@@ -70,6 +70,42 @@ code and agrees), **reviewer** (the reviewer's trace only; not re-checked yet).
 - After the attendance fix (A2) the test database has 74 migrations; pending for release: 17. Full suite: 951 of 951.
   All four Important findings are now fixed on the test database.
 
+### Review of the fixes (7 Dec) and A1 on five more tables
+
+An independent read-only review of the four fix migrations found no Critical issue and no defect in them. It found
+the A1 weakness on five more tables (six SECURITY DEFINER BEFORE triggers that read by the row's organisation, or by
+none, before the row-level-security check):
+
+| Table | Guard | What the refusal could reveal about another organisation |
+|---|---|---|
+| `interviews` | `guard_interview_changes`, `pin_interview_evaluation` | an application's stage, whether its candidate was removed, whether a template is a published evaluation form |
+| `interview_participants` | `guard_interview_participants` | whether an interview is closed or started, whether a user is an active Super Admin or HR Manager there; it also locked the interview |
+| `hiring_decisions` | `guard_hiring_decisions` | whether an application has a completed interview |
+| `applications` | `guard_application_candidate_removed` | whether a candidate record of any organisation was removed (no organisation filter) |
+| `staff_invitations` | `guard_invitation_daily_limit` | whether an email got 5 invitations there in a day |
+
+**Fixed on the TEST database**, migration `20261207040000_own_organization_more_tables`: `guard_own_organization` fires
+first on each (INSERT only on `interview_participants`). Tests in `tests/db/guard-foreign-organization.test.ts` (a row
+naming another organisation gets exactly `not_found` on each table; the check is the first BEFORE trigger on all seven
+tables, not security definer, fixed search path, no public execute). `tests/db/row-level-security.test.ts` now expects
+`not_found` for a direct insert into `applications` in careers mode. The probes use made-up ids: they show the new
+trigger answers first, not each original leak. Test database: 75 migrations; pending for release: 18. Full suite: 953.
+
+Not oracles (checked by the reviewer): `guard_shift_pattern` reads no table; `guard_leave_type`, `guard_form_template`,
+`guard_job_application_form`, `check_application_document_owner`, `guard_attendance_record`, the voucher and `iform_*`
+triggers are not security definer, so row-level security applies to what they read; `guard_interview_feedback` only
+reaches the caller's own data.
+
+Minor notes from the review, for later work packages:
+
+- **Release (WP7):** `20261207000000` and `20261207010000` must be applied in the same run; stopping between them
+  refuses the rota fill. `scripts/ops/release-migrate.cjs` and `release-preflight.cjs` still list the previous
+  release's migrations.
+- The year close holds each employee's leave lock until the whole close ends; with the maintenance account's
+  60-second statement limit a close that waits on several open HR actions could time out and run again the next day.
+- Before this pass: an EXPIRED row exists once per employee, type and year, so a credit written into a closed year
+  keeps that year above zero and the close retries it nightly (same root as L4).
+
 ### Functions and policies reviewed
 
 Every object below was read line by line in its latest definition. "OK" means no finding; a code refers to the tables

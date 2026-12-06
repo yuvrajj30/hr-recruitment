@@ -101,7 +101,7 @@ describe("leave refusals", () => {
     for (const code of [
       "leave_type_inactive", "leave_type_not_configured", "leave_bad_period", "leave_crosses_year", "leave_too_far_back", "leave_too_far_ahead",
       "employee_not_active", "leave_note_required", "leave_zero_days", "leave_insufficient_balance", "leave_overlap", "request_not_pending",
-      "own_request", "decision_note_required", "reason_required", "leave_already_started", "leave_type_unpaid", "adjust_bad_days",
+      "own_request", "own_balance", "decision_note_required", "reason_required", "leave_already_started", "leave_type_unpaid", "adjust_bad_days",
       "adjust_negative_balance", "no_employee_record", "on_leave", "not_found", "leave_type_fixed_fields",
     ]) expect(LEAVE_DB_MESSAGES[code], code).toBeTruthy();
   });
