@@ -21,6 +21,7 @@ It contains no passwords, connection strings or personal data. Those live in git
 **Where the latest work is:**
 - **Worktree:** `C:\Projects\hr-recruitment\.claude\worktrees\gallant-varahamihira-6ca469`
 - **Branch:** `milestone-6-step5`, cut from `main` at 50068f9. It carries Form Builder step 5, interview evaluation forms (§3a).
+- **Pull request:** [#12](https://github.com/yuvrajj30/hr-recruitment/pull/12), open into `main`. It is pushed and mergeable, and the repo runs no CI.
 - **Built and reviewed on the TEST database only.** Its 4 new migrations are applied to `hr_recruitment_test` and to nothing else.
 
 **Other places:**
@@ -31,6 +32,11 @@ It contains no passwords, connection strings or personal data. Those live in git
 **Working notes for agents:**
 - **Only one session may run the DB tests at a time.** They share `hr_recruitment_test`.
 - **Two leave tests fail on Sundays** (`tests/db/leave.test.ts`: "keeps the shift on a holiday inside leave…" and "returns exactly the days charged…"). The fix is on `fix/leave-test-sunday` 5709690, which is local only and not merged. These failures are not caused by other work.
+- **`tests/db/invitation-acceptance.test.ts` locks itself out if the full suite runs twice within 15 minutes.**
+  - It always signs in from the same made-up address (203.0.113.7) and deliberately makes several wrong-password attempts.
+  - The app allows 20 failed sign-ins per address in 15 minutes.
+  - So wait at least 16 minutes, with no other runs, before rerunning it. Each early rerun pushes the lockout further out.
+  - Making the test use a fresh address per run is a small open fix.
 
 **Exact next steps, in order:**
 1. **Review and merge the step-5 pull request** (the audit session reviews and merges).
@@ -172,10 +178,17 @@ It contains no passwords, connection strings or personal data. Those live in git
 - Full suite run twice: both runs had 919 pass and 2 fail (921 tests). The 2 are the known Sunday leave tests (§0).
 - After the M1 fix, a third run had 918 pass and 4 fail (922 tests):
   - 2 failures are the Sunday leave tests.
-  - 2 are `invitation-acceptance` tests that hit the 10-minute sign-in lockout left by the back-to-back runs. That file passed 12/12 when rerun after the window.
+  - 2 are `invitation-acceptance` tests that hit the per-address sign-in limit (20 failures in 15 minutes) left by the back-to-back runs (§0). That file passed 12/12 when rerun after the window.
 - tsc and lint are clean.
 - Browser check on a test-DB site: build, publish, attach, draft survives a reload, per-question errors, submit, the independence rule, and the privacy page.
 - `prisma migrate diff` against the test DB is empty (6 Dec, after the owner allowed it).
+  - A later rerun on the PR head was blocked by the agent's command guard and was not retried.
+  - The schema and migrations have not changed since the empty result, so it still holds.
+- **Final checks on the PR head (597dbd3, after the second review's fixes):**
+  - Full suite: 920 of 923 pass. Two failures are the Sunday leave tests; the third is the invitation lockout above, and that file passed 12/12 after the window.
+  - tsc and lint are clean.
+  - A second browser check confirmed M1 in the running app. A test interview with the form was set to an older notice; an edit of only its time kept the same form version and the older notice. The notice was then put back to `2026-12-2`.
+  - The test site used for this (port 3003) is stopped, and its launch entry is removed.
 - Fresh read-only review (6 Dec) found no Critical issues.
   - **I1 (Important, decided 6 Dec by the owner: "Keep notice at attach").** The interview pins the notice **in force when the form is attached** (today `2026-12-2`), not the version the candidate accepted when applying (`applications.privacy_notice_version`).
     - This is ruling R6, and no change was made.
