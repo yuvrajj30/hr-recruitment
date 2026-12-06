@@ -175,7 +175,7 @@ It contains no passwords, connection strings or personal data. Those live in git
   - 2 are `invitation-acceptance` tests that hit the 10-minute sign-in lockout left by the back-to-back runs. That file passed 12/12 when rerun after the window.
 - tsc and lint are clean.
 - Browser check on a test-DB site: build, publish, attach, draft survives a reload, per-question errors, submit, the independence rule, and the privacy page.
-- `prisma migrate diff` against the test DB was not run: the agent's permission was refused, so the owner runs it.
+- `prisma migrate diff` against the test DB is empty (6 Dec, after the owner allowed it).
 - Fresh read-only review (6 Dec) found no Critical issues.
   - **I1 (Important, decided 6 Dec by the owner: "Keep notice at attach").** The interview pins the notice **in force when the form is attached** (today `2026-12-2`), not the version the candidate accepted when applying (`applications.privacy_notice_version`).
     - This is ruling R6, and no change was made.
