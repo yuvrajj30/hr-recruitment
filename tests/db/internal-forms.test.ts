@@ -3,6 +3,8 @@
 // As the app's restricted account through real session tokens (row-level security and function rights apply), plus
 // maintenance mode for the daily job.
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/lib/db";
@@ -551,6 +553,58 @@ describe.skipIf(!enabled)("internal forms (test database)", { timeout: 120_000 }
     const own = await submitted("a", w.a.audit, "hr", w.a.outlet);
     expect((await as("a", "hr", `SELECT app_iform_cancel($1, 'Mine')::text`, [own.s])).error).toMatch(/own_form/);
     expect((await as("a", "sa", `SELECT app_iform_cancel($1, 'Duplicate')::text`, [own.s])).error).toBeUndefined();
+  });
+
+  it("does not show a reviewer a check about themselves; other reviewers still see it (WP1 F2)", async () => {
+    const counts = async (who: Who) => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await count("a", who, t)])));
+    const [hrBefore, saBefore] = [await counts("hr"), await counts("sa")];
+    const about = await rawRecord("a", w.a.check, "emp", w.a.e.hr); // the HR Manager is the person checked
+    const [hrAfter, saAfter] = [await counts("hr"), await counts("sa")];
+    for (const t of TABLES) {
+      expect(hrAfter[t], t).toBe(hrBefore[t]);
+      expect(saAfter[t], t).toBe(saBefore[t] + 1);
+    }
+    expect((await ok("a", "emp", `SELECT id FROM internal_form_submissions WHERE id = $1`, [about.s])).length).toBe(1); // the filler keeps it
+    // A voucher names its requester as the employee: that never hides it from an HR requester's fellow reviewers or from them.
+    const v = (await raw.query(`SELECT count(*)::int AS n FROM internal_form_submissions WHERE organization_id = $1 AND purpose = 'VOUCHER' AND subject_employee_id = $2`, [w.a.org, w.a.e.hr])).rows[0].n as number;
+    expect(Number((await ok("a", "hr", `SELECT count(*)::int AS n FROM internal_form_submissions WHERE purpose = 'VOUCHER' AND subject_employee_id = $1`, [w.a.e.hr]))[0]!.n)).toBe(v);
+  });
+
+  it("a supervision check is never filled in by the person it is about (WP1 F5)", async () => {
+    expect((await as("a", "hr", `SELECT app_iform_assign($1, $2, $3, $2, NULL)::text`, [w.a.check, w.a.e.emp, w.a.outlet])).error).toMatch(/form_filler_is_subject/);
+    // Reassigning cannot hand it to that person either.
+    const a = await assign("a", w.a.check, "emp2", w.a.outlet, w.a.e.emp);
+    await raw.query(`UPDATE employees SET member_id = NULL WHERE id = $1`, [w.a.e.emp2]);
+    try {
+      expect((await as("a", "hr", `SELECT app_iform_reassign($1, $2)::text`, [a, w.a.e.emp])).error).toMatch(/form_filler_is_subject/);
+      expect((await as("a", "hr", `SELECT app_iform_reassign($1, $2)::text`, [a, w.a.e.sa])).error).toBeUndefined();
+    } finally {
+      await raw.query(`UPDATE employees SET member_id = $2 WHERE id = $1`, [w.a.e.emp2, w.a.member.emp2]);
+    }
+    // Nor can staff start one about themselves; about a colleague is fine, and so is a general form about oneself.
+    const selfCheck = await template("a", "Peer check", "SUPERVISION_CHECK", "STAFF_STARTS", "EMPLOYEE", "HR_REVIEW");
+    expect((await as("a", "emp", `SELECT app_iform_start_own($1, NULL, $2)::text`, [selfCheck, w.a.e.emp])).error).toMatch(/form_filler_is_subject/);
+    expect((await as("a", "emp", `SELECT app_iform_start_own($1, NULL, $2)::text`, [selfCheck, w.a.e.emp2])).error).toBeUndefined();
+    const declaration = await template("a", "Declaration", "GENERAL", "STAFF_STARTS", "EMPLOYEE", "NONE");
+    expect((await as("a", "emp", `SELECT app_iform_start_own($1, NULL, $2)::text`, [declaration, w.a.e.emp])).error).toBeUndefined();
+  });
+
+  it("assign, reassign and start-own are their earlier bodies plus only the marked check-subject line", async () => {
+    const body = (sql: string) => sql.match(/AS (\$[a-z_]*\$)([\s\S]*?)\1/)![2]!;
+    const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+    const block = /[ \t]*-- BEGIN check-subject change[\s\S]*?-- END check-subject change[^\n]*\n/;
+    const cases: [string, string, string][] = [
+      ["app_iform_assign(uuid, uuid, uuid, uuid, date)", "20261129000300_internal_forms_functions", `CREATE FUNCTION "app_iform_assign"(`],
+      ["app_iform_reassign(uuid, uuid)", "20261129000600_internal_forms_review_fixes", `CREATE OR REPLACE FUNCTION "app_iform_reassign"(`],
+      ["app_iform_start_own(uuid, uuid, uuid)", "20261130000300_vouchers_functions", `CREATE OR REPLACE FUNCTION "app_iform_start_own"(`],
+    ];
+    for (const [sig, dir, head] of cases) {
+      const live = (await raw.query(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [sig])).rows[0].d as string;
+      expect(live, sig).toMatch(block);
+      const sql = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", dir, "migration.sql"), "utf8");
+      expect(sql.lastIndexOf(head), sig).toBeGreaterThan(-1);
+      expect(norm(body(live.replace(block, ""))), sig).toBe(norm(body(sql.slice(sql.lastIndexOf(head)))));
+    }
   });
 
   it("HR can reassign at once when the filler has left, without waiting for the daily job (final review, Important 3)", async () => {

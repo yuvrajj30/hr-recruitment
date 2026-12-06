@@ -35,15 +35,15 @@ code and agrees), **reviewer** (the reviewer's trace only; not re-checked yet).
 | A8 | The policies on `employees`, `outlets`, `designations` and `employee_assignments` use `app_is_hr()` (role names), against the project rule of permission keys. Same result today. | `20261121000000` 183-189 | read (line 187) | Switch to permission keys in a later migration |
 | L3 | Approval does not check again that the leave type is still active, or that the person has no attendance on those days. | `leave_approve` (`20261123000300` 61-84) | read | Re-check the type; warn in the preview |
 | L4 | A refund or adjustment written into a year that is already closed stays in that year, where it can no longer be used or carried over. | `app_cancel_leave`, exit trigger, `app_adjust_leave` | read (the RESTORED rows use the request's year) | Write it into the current year when the old one is closed |
-| L5 | After a task is reassigned, the new owner can read the earlier owner's submissions and evidence, and the earlier owner is not told. | `own_rows` policies (`20261124000000_tasks` 272-279), `app_edit_task` | read | Owner decision: intended or not |
+| L5 | After a task is reassigned, the new owner can read the earlier owner's submissions and evidence, and the earlier owner is not told. | `own_rows` policies (`20261124000000_tasks` 272-279), `app_edit_task` | read | **Decided 7 Dec: intended.** Whoever takes a task over needs its history. No change |
 | L6 | A task file key is not tied to the organisation in the database; the app and the download routes do tie it. Defence in depth. | `task_file_ok` | read | Put the organisation id in the key |
 | L7 | Cancelling leave runs the rota fill for the whole organisation inside the request. | `app_cancel_leave` (`20261123000500` 89-91) | read | Fill for the one employee only |
 | L8 | The housekeeping test date accepts any past date and would write permanent ledger rows for it. Only the maintenance account can call it. | `app_leave_housekeeping` line 186 | read | Refuse a date more than a few days back |
 | F1 | An optional date field holding only spaces makes submitting a sign-off voucher fail with a raw database error. | `app_iform_submit` line 207, `check_voucher_revision` line 109 (`20261203000000_voucher_sign_off`) | read | **Fixed on the TEST database** (`20261207050000_wp1_small_fixes`) |
-| F2 | People who review forms or approve or pay vouchers can read other people's unsubmitted drafts, and an HR Manager who is the subject of a check can read it. The table comment says otherwise. | `hr_reads`, `voucher_readers` policies | read | Owner decision: restrict, or correct the comment |
+| F2 | People who review forms or approve or pay vouchers can read other people's unsubmitted drafts, and an HR Manager who is the subject of a check can read it. The table comment says otherwise. | `hr_reads`, `voucher_readers` policies | read | **Decided 7 Dec.** Drafts stay readable by reviewers and approvers (no change). A check about the reader is hidden from them: **fixed on the TEST database** (`20261207060000_check_subject_rules`) |
 | F3 | `app_iform_remove_file` looks the file up before checking who is calling. Needs direct SQL as the app account and a random file id. | `20261129000300_internal_forms_functions` line 428 | read | **Fixed on the TEST database** (`20261207050000_wp1_small_fixes`) |
 | F4 | "Paid once" and the voucher status steps are enforced by the functions only; there is no unique index or status trigger behind them. | `voucher_payments`, `internal_form_submissions` | read | Add a partial unique index and a transition guard |
-| F5 | The person filling in a check may be the employee the check is about. | `app_iform_assign`, `app_iform_reassign` | read | Refuse it |
+| F5 | The person filling in a check may be the employee the check is about. | `app_iform_assign`, `app_iform_reassign` | read | **Fixed on the TEST database** (`20261207060000_check_subject_rules`) |
 | F6 | `prisma/extra-constraints.sql` is not applied by anything and nothing checks it. It is a copy of the end of the first migration and two of its functions are out of date; running it would undo the candidate-privacy rule on history rows. `CLAUDE.md` describes it as live. | `prisma/extra-constraints.sql`, `CLAUDE.md` line 38, `prisma/schema.prisma` 8, 1536, 1641 | read (no script or test refers to it) | Mark the file as historical and correct `CLAUDE.md`; no migration |
 | F7 | An outlet audit or supervision check can be saved and published with a subject it can never be started with. | `form_check_settings` (`20261203000000` 24-36) against `iform_subject_label` (`20261129000300` 62-66) | read | **Fixed on the TEST database** (`20261207050000_wp1_small_fixes`) |
 
@@ -119,10 +119,25 @@ checks that nothing else changed, and each fix has a test next to its feature th
   (or outlet and employee). Forms saved earlier are not touched. The form screen still offers every subject, so the
   refusal message now names the rule; narrowing the choices on the screen is left for the usability pass.
 
-Test database: 76 migrations; pending for release: 19. Full suite: 956.
+Still open from the Minor table: A3, A5, A6, L3, L4, L6, L7, L8, F4, F6 (left for later).
 
-Still open from the Minor table: A3, A5, A6, L3, L4, L6, L7, L8, F4, F6 (left for later), and three rule decisions
-for the owner: L5, F2, F5.
+### The three rule decisions (owner, 7 Dec)
+
+- **L5, reassigned task:** intended. The new owner of a task reads what the earlier owner submitted. No change.
+- **F2, drafts:** intended. People who review forms or approve or pay vouchers keep reading drafts that are not yet
+  submitted, so HR can help and can take over when a filler leaves. No change.
+- **F2, a check about yourself:** hidden. The reviewers' read policy (`hr_reads` on assignments and submissions) now
+  leaves out a form whose subject employee is the reader; revisions, files and events follow. Vouchers are left out
+  of this (their "subject" is the requester). The filler still reads it through `own_rows`.
+- **F5, checking yourself:** refused. A supervision check cannot be assigned to, reassigned to, or started by the
+  employee it is about (`form_filler_is_subject`). Other forms about an employee, such as a declaration about
+  oneself, are not affected. Checks assigned earlier are not touched.
+
+Both changes are in `20261207060000_check_subject_rules`, on the TEST database only, with tests in
+`tests/db/internal-forms.test.ts` that failed before it and one that checks the three replaced functions changed
+only by their marked line.
+
+Test database: 77 migrations; pending for release: 20. Full suite: 959.
 
 ### Functions and policies reviewed
 
