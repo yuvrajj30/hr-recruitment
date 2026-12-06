@@ -15,6 +15,7 @@ import {
   formDataToScheduleFields,
   parseCancelReason,
   parseDecisionInput,
+  parseEvaluationJson,
   parseFeedbackInput,
   parseScheduleInput,
 } from "@/lib/interviews/rules";
@@ -89,12 +90,18 @@ export async function interviewStatusAction(prev: FormState, formData: FormData)
 export async function feedbackAction(interviewId: string, prev: FormState, formData: FormData): Promise<FormState> {
   const fields = formDataToFeedbackFields(formData);
   const intent = singleString(formData, "intent") === "submit" ? "submit" : "draft";
-  const values = { ...fields } as Record<string, string | undefined>;
+  // The evaluation answers travel as one JSON text, and back to the form with the other values when refused.
+  const evaluationJson = singleString(formData, "evaluation");
+  const values = { ...fields, evaluation: evaluationJson ?? undefined } as Record<string, string | undefined>;
   const parsed = parseFeedbackInput(fields, intent);
-  if (!parsed.ok) return { message: intent === "submit" ? "Complete the highlighted fields before submitting." : "Check the highlighted fields.", fieldErrors: parsed.errors, values };
+  const evaluation = parseEvaluationJson(evaluationJson);
+  if (!parsed.ok || !evaluation.ok) {
+    const fieldErrors = { ...(parsed.ok ? {} : parsed.errors), ...(evaluation.ok ? {} : evaluation.errors) };
+    return { message: intent === "submit" ? "Complete the highlighted fields before submitting." : "Check the highlighted fields.", fieldErrors, values };
+  }
   try {
     const { ctx, deps } = await signedInAction();
-    await saveFeedback(deps, ctx, interviewId, parsed.value, intent);
+    await saveFeedback(deps, ctx, interviewId, parsed.value, intent, evaluation.value);
   } catch (error) {
     return actionFailure(error, "feedback.save", values);
   }

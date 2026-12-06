@@ -59,13 +59,14 @@ describe("candidate screening forms", () => {
   it("recruitment templates parse with no starter, subject or review", () => {
     const r = parseTemplateInput({ title: "HR screening", family: "RECRUITMENT", purpose: "HR_SCREENING", starter: "HR_ASSIGNS", review: "NONE" });
     expect(r).toEqual({ ok: true, value: { title: "HR screening", description: null, family: "RECRUITMENT", purpose: "HR_SCREENING", starter: null, subject: null, review: null } });
-    expect(parseTemplateInput({ title: "x", family: "RECRUITMENT", purpose: "INTERVIEW_EVALUATION" }).ok).toBe(false);
+    // Step 5 allows INTERVIEW_EVALUATION (tests/forms/evaluation-rules.test.ts); INITIAL_APPLICATION stays refused (D15).
+    expect(parseTemplateInput({ title: "x", family: "RECRUITMENT", purpose: "INITIAL_APPLICATION" }).ok).toBe(false);
     expect(parseTemplateInput({ title: "x", family: "RECRUITMENT", purpose: "OUTLET_AUDIT" }).ok).toBe(false);
     expect(parseTemplateInput({ title: "x", purpose: "HR_SCREENING", starter: "HR_ASSIGNS", subject: "NONE", review: "NONE" }).ok).toBe(false);
   });
 
   it("uses the December privacy notice", () => {
-    expect(PRIVACY_NOTICE_VERSION).toBe("2026-12-1");
+    expect(PRIVACY_NOTICE_VERSION).toBe("2026-12-2");
   });
 
   it("counts IPv6 visitors by their /64 network, IPv4 by the whole address", () => {

@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
-import { getSchedulingTarget, listInterviewerOptions } from "@/lib/interviews/interviews";
+import { getSchedulingTarget, listEvaluationTemplates, listInterviewerOptions } from "@/lib/interviews/interviews";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 
@@ -52,7 +52,11 @@ async function NewInterviewContent({ searchParams }: { searchParams: Promise<Rec
     if (error instanceof RecruitmentError && error.code === "not_found") notFound();
     throw error;
   }
-  const [interviewers, { timezone }] = await Promise.all([listInterviewerOptions(db, auth), getOrganizationSettings(db, auth)]);
+  const [interviewers, { timezone }, evaluationForms] = await Promise.all([
+    listInterviewerOptions(db, auth),
+    getOrganizationSettings(db, auth),
+    auth.permissions.has("form:read") ? listEvaluationTemplates(db, auth) : Promise.resolve(null),
+  ]);
   const back = `/recruitment/applications/${target.id}`;
 
   return (
@@ -74,6 +78,7 @@ async function NewInterviewContent({ searchParams }: { searchParams: Promise<Rec
           initial={{ type: "IN_PERSON", duration: "45", participantIds: interviewers.some((i) => i.id === auth.user.id) ? auth.user.id : "" }}
           interviewers={interviewers}
           timeZone={timezone}
+          evaluationForms={evaluationForms}
           submitLabel="Schedule interview"
           cancelHref={back}
         />

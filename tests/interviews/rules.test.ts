@@ -4,8 +4,10 @@ import {
   canScheduleFor,
   dateToZonedInput,
   feedbackOpen,
+  formDataToScheduleFields,
   parseCancelReason,
   parseDecisionInput,
+  parseEvaluationJson,
   parseFeedbackInput,
   parseScheduleInput,
   stageAfterInterviewEnded,
@@ -87,6 +89,38 @@ describe("scheduling input", () => {
   });
   it("refuses an unknown kind of interview", () => {
     expect(parseScheduleInput({ ...base, type: "VIDEO" }, { timeZone: KOLKATA, now })).toMatchObject({ ok: false, errors: { type: expect.any(String) } });
+  });
+  it("takes an optional evaluation form, given as an id (Form Builder step 5)", () => {
+    const none = parseScheduleInput(base, { timeZone: KOLKATA, now });
+    expect(none.ok && none.value.evaluationTemplateId).toBeNull();
+    const empty = parseScheduleInput({ ...base, evaluationTemplateId: "  " }, { timeZone: KOLKATA, now });
+    expect(empty.ok && empty.value.evaluationTemplateId).toBeNull();
+    const chosen = parseScheduleInput({ ...base, evaluationTemplateId: ids[1] }, { timeZone: KOLKATA, now });
+    expect(chosen.ok && chosen.value.evaluationTemplateId).toBe(ids[1]);
+    expect(parseScheduleInput({ ...base, evaluationTemplateId: "not-a-form" }, { timeZone: KOLKATA, now }))
+      .toMatchObject({ ok: false, errors: { evaluationTemplateId: "Choose a form from the list." } });
+  });
+  it("reads the evaluation form from the submitted form, once", () => {
+    const fd = new FormData();
+    fd.set("evaluationTemplateId", ids[0]!);
+    expect(formDataToScheduleFields(fd).evaluationTemplateId).toBe(ids[0]);
+    fd.append("evaluationTemplateId", ids[1]!);
+    expect(formDataToScheduleFields(fd).evaluationTemplateId).toBeUndefined();
+  });
+});
+
+describe("evaluation answers from the feedback form (Form Builder step 5)", () => {
+  it("is absent when the interview has no evaluation form", () => {
+    expect(parseEvaluationJson(null)).toEqual({ ok: true, value: null });
+  });
+  it("reads an object of answers", () => {
+    expect(parseEvaluationJson('{"skill":4,"hire":true}')).toEqual({ ok: true, value: { skill: 4, hire: true } });
+  });
+  it("refuses anything that is not an object, and answers over the size limit", () => {
+    for (const bad of ["", "not json", "[1,2]", "4", "null", '"text"']) {
+      expect(parseEvaluationJson(bad)).toMatchObject({ ok: false, errors: { evaluation: expect.any(String) } });
+    }
+    expect(parseEvaluationJson(JSON.stringify({ a: "x".repeat(1_600_000) }))).toMatchObject({ ok: false, errors: { evaluation: expect.stringMatching(/too long/) } });
   });
 });
 

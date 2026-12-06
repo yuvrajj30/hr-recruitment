@@ -24,14 +24,19 @@ const FILE_TYPES: readonly FieldType[] = ["FILE_UPLOAD", "RESUME_UPLOAD"];
 export type FormFamily = "INTERNAL" | "RECRUITMENT";
 export const INTERNAL_PURPOSES = ["OUTLET_AUDIT", "SUPERVISION_CHECK", "VOUCHER", "GENERAL"] as const;
 export type InternalPurpose = (typeof INTERNAL_PURPOSES)[number];
-// Step 4: the candidate-filled recruitment purposes. INITIAL_APPLICATION (D15) and INTERVIEW_EVALUATION (step 5) wait.
-export const RECRUITMENT_PURPOSES = ["TECHNICAL_SCREENING", "HR_SCREENING", "ADDITIONAL_INFORMATION"] as const;
+// Step 4: the candidate-filled recruitment purposes (screening links). Step 5: INTERVIEW_EVALUATION, filled in by the
+// interviewers. INITIAL_APPLICATION (D15) waits.
+export const CANDIDATE_PURPOSES = ["TECHNICAL_SCREENING", "HR_SCREENING", "ADDITIONAL_INFORMATION"] as const;
+export type CandidatePurpose = (typeof CANDIDATE_PURPOSES)[number];
+export const RECRUITMENT_PURPOSES = [...CANDIDATE_PURPOSES, "INTERVIEW_EVALUATION"] as const;
 export type RecruitmentPurpose = (typeof RECRUITMENT_PURPOSES)[number];
 export type FormPurpose = InternalPurpose | RecruitmentPurpose;
 export const isRecruitmentPurpose = (p: unknown): p is RecruitmentPurpose => (RECRUITMENT_PURPOSES as readonly unknown[]).includes(p);
+export const isCandidatePurpose = (p: unknown): p is CandidatePurpose => (CANDIDATE_PURPOSES as readonly unknown[]).includes(p);
 export const PURPOSE_LABELS: Record<FormPurpose, string> = {
   OUTLET_AUDIT: "Outlet audit", SUPERVISION_CHECK: "Supervision check", VOUCHER: "Voucher", GENERAL: "General form",
   TECHNICAL_SCREENING: "Technical screening", HR_SCREENING: "HR screening", ADDITIONAL_INFORMATION: "Additional information",
+  INTERVIEW_EVALUATION: "Interview evaluation",
 };
 export const STARTERS = ["HR_ASSIGNS", "STAFF_STARTS"] as const;
 export type Starter = (typeof STARTERS)[number];
@@ -122,7 +127,7 @@ export function parseTemplateInput(raw: Record<string, unknown>): Parsed<Templat
   const description = optText(raw.description);
   if (description && description.length > FORM_LIMITS.descriptionMax) errors.description = `Keep the description to ${FORM_LIMITS.descriptionMax} characters.`;
   if (raw.family === "RECRUITMENT") {
-    // A candidate fills it in: no starter, subject or review settings.
+    // A candidate or an interviewer fills it in: no starter, subject or review settings.
     if (!isRecruitmentPurpose(raw.purpose)) errors.purpose = "Choose what the form is for.";
     return Object.keys(errors).length ? { ok: false, errors }
       : { ok: true, value: { title, description, family: "RECRUITMENT", purpose: raw.purpose as RecruitmentPurpose, starter: null, subject: null, review: null } };
@@ -284,6 +289,8 @@ export function parseFieldDefs(raw: unknown): Parsed<FieldDef[]> {
 // in the newest published version (a key keeps its type for life, so earlier answers stay readable).
 // Field types a candidate cannot be asked for (design 4.3, Ruling R2 of the step 4 plan).
 const NOT_ON_CANDIDATE_FORMS: readonly FieldType[] = ["RATING", "RESUME_UPLOAD", "AMOUNT"];
+// Field types an interview evaluation cannot hold (step 5 plan, Ruling R2): no interviewer uploads, résumé or money.
+const NOT_ON_EVALUATION_FORMS: readonly FieldType[] = ["FILE_UPLOAD", "RESUME_UPLOAD", "AMOUNT"];
 
 export function publishProblems(fields: FieldDef[], purpose: FormPurpose, publishedTypes: Record<string, FieldType>, review: Review = "APPROVAL"): string[] {
   const problems: string[] = [];
@@ -292,10 +299,12 @@ export function publishProblems(fields: FieldDef[], purpose: FormPurpose, publis
   if (fields.filter((f) => FILE_TYPES.includes(f.type)).length > FORM_LIMITS.fileFieldsMax) {
     problems.push(`A form can have at most ${FORM_LIMITS.fileFieldsMax} file fields.`);
   }
-  const candidate = isRecruitmentPurpose(purpose);
-  if (candidate) {
-    if (fields.some((f) => NOT_ON_CANDIDATE_FORMS.includes(f.type))) {
+  if (isRecruitmentPurpose(purpose)) {
+    if (isCandidatePurpose(purpose) && fields.some((f) => NOT_ON_CANDIDATE_FORMS.includes(f.type))) {
       problems.push("Candidate forms can't have ratings, amounts or résumé uploads. The résumé comes with the application.");
+    }
+    if (purpose === "INTERVIEW_EVALUATION" && fields.some((f) => NOT_ON_EVALUATION_FORMS.includes(f.type))) {
+      problems.push("Evaluation forms can't have file uploads, résumé uploads or amounts.");
     }
     if (fields.some((f) => sensitiveProblem(f))) problems.push(sensitiveProblem(fields.find((f) => sensitiveProblem(f))!)!);
   } else if (fields.some((f) => f.type === "RESUME_UPLOAD")) problems.push("Résumé uploads belong to recruitment forms. Use a photo or PDF field instead.");

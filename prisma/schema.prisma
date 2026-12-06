@@ -434,6 +434,7 @@ model User {
   formsCreated              FormTemplate[]
   formAssignmentsMade       FormAssignment[]
   formAssignmentsCancelled  FormAssignment[]              @relation("FormAssignmentCancelledBy")
+  evaluationsSubmitted      FormSubmission[]              @relation("FormSubmissionSubmittedBy")
   interviewsCreated         Interview[]                   @relation("InterviewCreatedBy")
   feedback                  InterviewFeedback[]
   decisions                 HiringDecision[]
@@ -1151,6 +1152,7 @@ model FormTemplateVersion {
   internalSubmissions InternalFormSubmission[]
   screeningLinks      FormAssignment[]
   screeningAnswers    FormSubmission[]
+  interviews          Interview[]              @relation("InterviewEvaluationVersion")
 
   @@unique([organizationId, templateId, number])
   @@unique([organizationId, templateId, id])
@@ -1410,23 +1412,29 @@ model FormAssignment {
 
 // Submitted once and never changed (trigger block_screening_changes); the candidate removal only clears values.
 model FormSubmission {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  organizationId  String   @map("organization_id") @db.Uuid
-  applicationId   String   @map("application_id") @db.Uuid
-  templateId      String   @map("template_id") @db.Uuid
-  assignmentId    String   @unique @map("assignment_id") @db.Uuid
-  templateVersion Int      @map("template_version")
-  submittedAt     DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
-  versionId       String   @map("version_id") @db.Uuid
-  noticeVersion   String   @map("notice_version")
+  id                     String   @id @default(uuid(7)) @db.Uuid
+  organizationId         String   @map("organization_id") @db.Uuid
+  applicationId          String   @map("application_id") @db.Uuid
+  templateId             String   @map("template_id") @db.Uuid
+  assignmentId           String?  @unique @map("assignment_id") @db.Uuid // a screening link's submission
+  templateVersion        Int      @map("template_version")
+  submittedAt            DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  versionId              String   @map("version_id") @db.Uuid
+  noticeVersion          String   @map("notice_version")
+  // An interviewer's evaluation (step 5): exactly one of assignmentId / interviewParticipantId (CHECK form_submissions_kind).
+  interviewParticipantId String?  @map("interview_participant_id") @db.Uuid
+  submittedByUserId      String?  @map("submitted_by_user_id") @db.Uuid
 
-  application Application         @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
-  template    FormTemplate        @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict)
-  assignment  FormAssignment      @relation(fields: [organizationId, applicationId, templateId, assignmentId], references: [organizationId, applicationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_submissions_assignment_fkey")
-  version     FormTemplateVersion @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_submissions_version_fkey")
+  application Application           @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
+  template    FormTemplate          @relation(fields: [organizationId, templateId], references: [organizationId, id], onDelete: Restrict)
+  assignment  FormAssignment?       @relation(fields: [organizationId, applicationId, templateId, assignmentId], references: [organizationId, applicationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_submissions_assignment_fkey")
+  version     FormTemplateVersion   @relation(fields: [organizationId, templateId, versionId], references: [organizationId, templateId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_submissions_version_fkey")
+  participant InterviewParticipant? @relation(fields: [organizationId, interviewParticipantId], references: [organizationId, id], onDelete: Cascade, onUpdate: NoAction, map: "form_submissions_participant_fkey")
+  submittedBy User?                 @relation("FormSubmissionSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "form_submissions_submitted_by_fkey")
   answers     FormAnswer[]
 
   @@unique([organizationId, id])
+  @@unique([organizationId, interviewParticipantId], map: "form_submissions_org_participant_key") // one evaluation per participant
   @@index([organizationId, applicationId])
   @@index([organizationId, templateId])
   @@map("form_submissions")
@@ -1499,32 +1507,38 @@ model FormAnswer {
 // ----------------------------------------------------------------------------
 
 model Interview {
-  id             String          @id @default(uuid(7)) @db.Uuid
-  organizationId String          @map("organization_id") @db.Uuid
-  applicationId  String          @map("application_id") @db.Uuid
-  roundNumber    Int             @map("round_number")
-  roundName      String?         @map("round_name")
-  type           InterviewType
-  status         InterviewStatus @default(SCHEDULED)
-  scheduledStart DateTime        @map("scheduled_start") @db.Timestamptz(6)
-  scheduledEnd   DateTime        @map("scheduled_end") @db.Timestamptz(6)
-  meetingLink    String?         @map("meeting_link")
-  location       String?
-  instructions   String? // internal only
-  cancelReason   String?         @map("cancel_reason")
-  createdById    String?         @map("created_by_id") @db.Uuid
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                      String          @id @default(uuid(7)) @db.Uuid
+  organizationId          String          @map("organization_id") @db.Uuid
+  applicationId           String          @map("application_id") @db.Uuid
+  roundNumber             Int             @map("round_number")
+  roundName               String?         @map("round_name")
+  type                    InterviewType
+  status                  InterviewStatus @default(SCHEDULED)
+  scheduledStart          DateTime        @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd            DateTime        @map("scheduled_end") @db.Timestamptz(6)
+  meetingLink             String?         @map("meeting_link")
+  location                String?
+  instructions            String? // internal only
+  cancelReason            String?         @map("cancel_reason")
+  createdById             String?         @map("created_by_id") @db.Uuid
+  createdAt               DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  // The evaluation form (step 5): the version is pinned by trigger interviews_pin_evaluation; all three or none.
+  evaluationTemplateId    String?         @map("evaluation_template_id") @db.Uuid
+  evaluationVersionId     String?         @map("evaluation_version_id") @db.Uuid
+  evaluationNoticeVersion String?         @map("evaluation_notice_version")
 
-  application  Application            @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
-  createdBy    User?                  @relation("InterviewCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  participants InterviewParticipant[]
+  application       Application            @relation(fields: [organizationId, applicationId], references: [organizationId, id], onDelete: Cascade)
+  createdBy         User?                  @relation("InterviewCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  participants      InterviewParticipant[]
+  evaluationVersion FormTemplateVersion?   @relation("InterviewEvaluationVersion", fields: [organizationId, evaluationTemplateId, evaluationVersionId], references: [organizationId, templateId, id], onDelete: NoAction, onUpdate: NoAction, map: "interviews_evaluation_version_fkey")
 
   // Note: "one active interview per round" is a partial unique index in extra-constraints.sql
   @@unique([organizationId, id])
   @@index([organizationId, applicationId])
   @@index([organizationId, scheduledStart])
   @@index([organizationId, status, scheduledStart])
+  @@index([organizationId, evaluationTemplateId])
   @@map("interviews")
 }
 
@@ -1540,6 +1554,7 @@ model InterviewParticipant {
   interview   Interview          @relation(fields: [organizationId, interviewId], references: [organizationId, id], onDelete: Cascade)
   interviewer OrganizationMember @relation(fields: [organizationId, interviewerId], references: [organizationId, userId], onDelete: Restrict)
   feedback    InterviewFeedback?
+  evaluation  FormSubmission?
 
   @@unique([interviewId, interviewerId])
   @@unique([organizationId, id])
@@ -1565,6 +1580,7 @@ model InterviewFeedback {
   notes              String?
   recommendation     Recommendation?
   submittedAt        DateTime?       @map("submitted_at") @db.Timestamptz(6) // empty = still a draft
+  evaluationDraft    Json?           @map("evaluation_draft") // the author's evaluation draft (step 5); cleared on submit
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 

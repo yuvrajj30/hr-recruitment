@@ -2,10 +2,12 @@
 
 import { type ReactNode, useActionState, useId, useRef, useState } from "react";
 import { decisionAction, feedbackAction, interviewStatusAction } from "@/app/(app)/interviews/actions";
+import { Answer } from "@/components/forms/form-renderer";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Label, Select, Textarea } from "@/components/ui/input";
+import type { FieldDef } from "@/lib/forms/fields";
 import {
   DECISION_LABELS,
   DECISION_OUTCOMES,
@@ -119,7 +121,13 @@ export function InterviewStatusControls({ interviewId, canRecordOutcome, canCanc
 
 export type FeedbackFormValues = Record<string, string | undefined>;
 
-export function FeedbackForm({ interviewId, initial }: { interviewId: string; initial: FeedbackFormValues }) {
+export function FeedbackForm({ interviewId, initial, evaluation, initialEvaluation }: {
+  interviewId: string;
+  initial: FeedbackFormValues;
+  // The interview's evaluation form (Form Builder step 5), filled in with the feedback and sent with it, or null.
+  evaluation: { title: string; fields: FieldDef[] } | null;
+  initialEvaluation: Record<string, unknown> | null;
+}) {
   const [state, formAction, pending] = useActionState(feedbackAction.bind(null, interviewId), EMPTY_FORM_STATE);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -156,6 +164,14 @@ export function FeedbackForm({ interviewId, initial }: { interviewId: string; in
       <Text name="strengths" label="Strengths" value={values.strengths} error={errors.strengths} />
       <Text name="weaknesses" label="Concerns" value={values.weaknesses} error={errors.weaknesses} />
       <Text name="notes" label="Other notes" value={values.notes} error={errors.notes} />
+      {evaluation && (
+        <EvaluationFields
+          title={evaluation.title}
+          fields={evaluation.fields}
+          initial={answersFrom(state.values?.evaluation) ?? initialEvaluation ?? {}}
+          errors={errors}
+        />
+      )}
       <p className="text-xs text-fg-muted">
         Write about the interview only, in a way you would be comfortable for the candidate to read: they may ask to see what is held about them.
       </p>
@@ -177,7 +193,9 @@ export function FeedbackForm({ interviewId, initial }: { interviewId: string; in
           open
           onOpenChange={(open) => !open && setConfirmSubmit(false)}
           title="Submit your feedback?"
-          description="Once submitted it cannot be changed, and the other HR staff can read it."
+          description={evaluation
+            ? "Your feedback and your evaluation answers are submitted together. Once submitted they cannot be changed, and the other HR staff can read them."
+            : "Once submitted it cannot be changed, and the other HR staff can read it."}
           confirmLabel="Submit feedback"
           tone="primary"
           busy={pending}
@@ -185,6 +203,61 @@ export function FeedbackForm({ interviewId, initial }: { interviewId: string; in
         />
       )}
     </form>
+  );
+}
+
+// The evaluation answers sent back with a refused form, or null.
+function answersFrom(json: string | undefined): Record<string, unknown> | null {
+  if (!json) return null;
+  try {
+    const v: unknown = JSON.parse(json);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+// The evaluation form's questions. The answers travel as one JSON text in a hidden field; the server checks them
+// against the form (errors come back keyed "evaluation.<question key>").
+function EvaluationFields({ title, fields, initial, errors }: { title: string; fields: FieldDef[]; initial: Record<string, unknown>; errors: Record<string, string> }) {
+  const [answers, setAnswers] = useState<Record<string, unknown>>(initial);
+  const prefix = useId();
+  return (
+    <fieldset className="space-y-4 border-t border-border pt-4">
+      <legend className="text-sm font-semibold text-fg">{title}</legend>
+      <input type="hidden" name="evaluation" value={JSON.stringify(answers)} />
+      {errors.evaluation && <p className="text-xs font-medium text-danger">{errors.evaluation}</p>}
+      {fields.map((f) => {
+        if (f.type === "SECTION") {
+          return (
+            <div key={f.key} className="border-b border-border pb-1 pt-1">
+              <h4 className="text-[13px] font-semibold text-fg">{f.label}</h4>
+              {f.description && <p className="mt-0.5 text-xs text-fg-muted">{f.description}</p>}
+            </div>
+          );
+        }
+        const id = `${prefix}-${f.key}`;
+        const err = errors[`evaluation.${f.key}`];
+        return (
+          <div key={f.key} className="space-y-1.5">
+            <Label htmlFor={id}>
+              {f.label}
+              {f.required ? (
+                <>
+                  <span className="ml-0.5 text-danger" aria-hidden>*</span>
+                  <span className="sr-only"> (required to submit)</span>
+                </>
+              ) : (
+                <span className="ml-1 font-normal text-fg-subtle">(optional)</span>
+              )}
+            </Label>
+            {f.description && <p className="text-xs text-fg-muted">{f.description}</p>}
+            <Answer field={f} id={id} value={answers[f.key]} onChange={(v) => setAnswers((a) => ({ ...a, [f.key]: v }))} invalid={Boolean(err)} />
+            {err && <p className="text-xs font-medium text-danger">{err}</p>}
+          </div>
+        );
+      })}
+    </fieldset>
   );
 }
 

@@ -8,7 +8,7 @@ import { FormMessage, SelectField, TextField } from "@/components/attendance/for
 import { Button } from "@/components/ui/button";
 import { Label, Textarea } from "@/components/ui/input";
 import {
-  type FormFamily, type FormPurpose, FORM_LIMITS, INTERNAL_PURPOSES, isVoucherReview, PURPOSE_LABELS, RECRUITMENT_PURPOSES, REVIEW_LABELS, REVIEWS,
+  CANDIDATE_PURPOSES, type FormFamily, type FormPurpose, FORM_LIMITS, INTERNAL_PURPOSES, isVoucherReview, PURPOSE_LABELS, REVIEW_LABELS, REVIEWS,
   type Review, STARTER_LABELS, STARTERS, type Starter, SUBJECT_LABELS, SUBJECTS, type Subject,
 } from "@/lib/forms/fields";
 import { EMPTY_FORM_STATE, type FormState } from "@/lib/recruitment/form-state";
@@ -22,10 +22,15 @@ export type DetailValues = {
 export function TemplateDetailsForm({ templateId, initial }: { templateId?: string; initial: DetailValues }) {
   const [state, action, pending] = useActionState(templateId ? updateTemplateAction : createTemplateAction, EMPTY_FORM_STATE);
   const v = (k: keyof DetailValues): string => state.values?.[k] ?? initial[k] ?? "";
-  const [family, setFamily] = useState<FormFamily>(initial.family);
+  // Who fills it in: staff (internal family), a candidate (screening) or an interviewer (evaluation, step 5).
+  type Filler = "INTERNAL" | "CANDIDATE" | "INTERVIEWER";
+  const [filler, setFiller] = useState<Filler>(initial.family === "INTERNAL" ? "INTERNAL" : initial.purpose === "INTERVIEW_EVALUATION" ? "INTERVIEWER" : "CANDIDATE");
   const [purpose, setPurpose] = useState<FormPurpose>(initial.purpose);
+  const family: FormFamily = filler === "INTERNAL" ? "INTERNAL" : "RECRUITMENT";
   const voucher = purpose === "VOUCHER";
   const candidate = family === "RECRUITMENT";
+  const purposes: readonly FormPurpose[] = filler === "INTERNAL" ? INTERNAL_PURPOSES : filler === "CANDIDATE" ? CANDIDATE_PURPOSES : ["INTERVIEW_EVALUATION"];
+  const firstPurpose: Record<Filler, FormPurpose> = { INTERNAL: "OUTLET_AUDIT", CANDIDATE: "HR_SCREENING", INTERVIEWER: "INTERVIEW_EVALUATION" };
   const e = state.fieldErrors;
   return (
     <form action={action} className="space-y-4">
@@ -38,10 +43,11 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
       </div>
       <input type="hidden" name="family" value={family} />
       {!templateId && (
-        <SelectField label="Who fills it in?" name="filler" value={family}
-          onChange={(ev) => { const f = ev.target.value as FormFamily; setFamily(f); setPurpose(f === "RECRUITMENT" ? "HR_SCREENING" : "OUTLET_AUDIT"); }}>
+        <SelectField label="Who fills it in?" name="filler" value={filler}
+          onChange={(ev) => { const f = ev.target.value as Filler; setFiller(f); setPurpose(firstPurpose[f]); }}>
           <option value="INTERNAL">Staff (audits, checks, vouchers, general forms)</option>
-          <option value="RECRUITMENT">A candidate, through a private link</option>
+          <option value="CANDIDATE">A candidate, through a private link</option>
+          <option value="INTERVIEWER">The interviewers, with their interview feedback</option>
         </SelectField>
       )}
       {templateId ? (
@@ -53,7 +59,7 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
         </>
       ) : (
         <SelectField label="What is it for?" name="purpose" value={purpose} onChange={(ev) => setPurpose(ev.target.value as FormPurpose)} error={e.purpose}>
-          {(candidate ? RECRUITMENT_PURPOSES : INTERNAL_PURPOSES).map((p) => (
+          {purposes.map((p) => (
             <option key={p} value={p}>
               {PURPOSE_LABELS[p]}
             </option>
@@ -61,10 +67,18 @@ export function TemplateDetailsForm({ templateId, initial }: { templateId?: stri
         </SelectField>
       )}
       {candidate ? (
-        <p className="text-[13px] text-fg-muted">
-          HR sends this form to a candidate from their application. Candidate forms can&apos;t ask about date of birth, identity
-          numbers or health, and can&apos;t have ratings, amounts or résumé uploads.
-        </p>
+        filler === "INTERVIEWER" ? (
+          <p className="text-[13px] text-fg-muted">
+            HR attaches this form to an interview. Each interviewer fills it in with their feedback and submits both together.
+            Evaluation forms can&apos;t ask about date of birth, identity numbers or health, and can&apos;t have file uploads,
+            résumé uploads or amounts.
+          </p>
+        ) : (
+          <p className="text-[13px] text-fg-muted">
+            HR sends this form to a candidate from their application. Candidate forms can&apos;t ask about date of birth, identity
+            numbers or health, and can&apos;t have ratings, amounts or résumé uploads.
+          </p>
+        )
       ) : (
       <div className="grid gap-4 sm:grid-cols-3">
         {voucher ? (

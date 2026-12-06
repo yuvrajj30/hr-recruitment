@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jsonTooLarge } from "@/lib/forms/fields";
 import { type AnyStage, MAX_REASON_LENGTH, type PipelineStage } from "@/lib/recruitment/stages";
 
 // Interviews and feedback: what a person types, checked before anything reaches the database, plus the
@@ -138,6 +139,9 @@ export type ScheduleInput = {
   location: string | null;
   instructions: string | null;
   participantIds: string[];
+  // The interview evaluation form the interviewers fill in with their feedback (Form Builder step 5), or none. The
+  // database checks it is a published evaluation form of this organisation and pins its current version.
+  evaluationTemplateId: string | null;
 };
 
 export type ScheduleFields = {
@@ -149,6 +153,7 @@ export type ScheduleFields = {
   location?: string;
   instructions?: string;
   participantIds?: string[];
+  evaluationTemplateId?: string;
 };
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string> };
@@ -200,6 +205,8 @@ export function parseScheduleInput(raw: ScheduleFields, opts: { timeZone: string
     if (ids.length === 0) errors.participantIds = "Choose at least one interviewer.";
     else if (ids.length > INTERVIEW_LIMITS.maxParticipants) errors.participantIds = `Choose at most ${INTERVIEW_LIMITS.maxParticipants} interviewers.`;
     else if (ids.some((id) => !UUID.test(id))) errors.participantIds = "Choose interviewers from the list.";
+    const evaluationTemplateId = raw.evaluationTemplateId?.trim() || null;
+    if (evaluationTemplateId && !UUID.test(evaluationTemplateId)) errors.evaluationTemplateId = "Choose a form from the list.";
     if (Object.keys(errors).length === 0 && start) {
       return {
         ok: true,
@@ -213,6 +220,7 @@ export function parseScheduleInput(raw: ScheduleFields, opts: { timeZone: string
           location: v.type === "IN_PERSON" ? v.location : null,
           instructions: v.instructions,
           participantIds: ids,
+          evaluationTemplateId,
         },
       };
     }
@@ -243,6 +251,7 @@ export function formDataToScheduleFields(formData: FormData): ScheduleFields {
     location: one("location"),
     instructions: one("instructions"),
     participantIds: formData.getAll("participantIds").filter((x): x is string => typeof x === "string"),
+    evaluationTemplateId: one("evaluationTemplateId"),
   };
 }
 
@@ -302,6 +311,21 @@ export function formDataToFeedbackFields(formData: FormData): FeedbackFields {
     if (v.length === 1 && typeof v[0] === "string") out[key] = v[0];
   }
   return out;
+}
+
+// The evaluation answers the feedback form sends as one JSON text (Form Builder step 5), or null when the interview has
+// no evaluation form (the form then sends none). Only the shape and size are checked here; the service checks the
+// answers against the form's questions, and the database checks them again.
+export function parseEvaluationJson(json: string | null): Parsed<Record<string, unknown> | null> {
+  if (json === null) return { ok: true, value: null };
+  if (jsonTooLarge(json)) return { ok: false, errors: { evaluation: "Your evaluation answers are too long. Shorten them and try again." } };
+  try {
+    const v: unknown = JSON.parse(json);
+    if (v && typeof v === "object" && !Array.isArray(v)) return { ok: true, value: v as Record<string, unknown> };
+  } catch {
+    // falls through to the refusal below
+  }
+  return { ok: false, errors: { evaluation: "The evaluation answers could not be read. Reload the page and try again." } };
 }
 
 // ---------------------------------------------------------------------------

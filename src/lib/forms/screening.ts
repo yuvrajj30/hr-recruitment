@@ -5,7 +5,7 @@ import type { Db } from "@/lib/db";
 import { staffDb } from "@/lib/db-context";
 import { type AppDeps, applicationScope, isUuid, PRIVACY_NOTICE_VERSION } from "@/lib/recruitment/applications";
 import { closed, conflict, invalid, notFound, RecruitmentError } from "@/lib/recruitment/errors";
-import { type FieldDef, RECRUITMENT_PURPOSES } from "./fields";
+import { CANDIDATE_PURPOSES, type FieldDef } from "./fields";
 import { newLinkToken } from "./link-token";
 import { FORM_DB_MESSAGES, formRefusal } from "./messages";
 import { LINK_DAYS, type LinkState, linkState } from "./screening-rules";
@@ -105,7 +105,7 @@ export async function applicationScreening(rawDb: Db, ctx: AuthContext, applicat
 export async function screeningTemplates(rawDb: Db, ctx: AuthContext): Promise<{ id: string; title: string }[]> {
   requirePermission(ctx, "form:assign");
   return staffDb(rawDb, ctx).formTemplate.findMany({
-    where: { organizationId: requireOrganizationId(ctx), family: "RECRUITMENT", purpose: { in: [...RECRUITMENT_PURPOSES] }, status: "PUBLISHED",
+    where: { organizationId: requireOrganizationId(ctx), family: "RECRUITMENT", purpose: { in: [...CANDIDATE_PURPOSES] }, status: "PUBLISHED",
       currentVersionId: { not: null } },
     orderBy: [{ title: "asc" }, { id: "asc" }],
     select: { id: true, title: true },
