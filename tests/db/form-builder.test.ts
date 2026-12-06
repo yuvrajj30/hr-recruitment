@@ -194,7 +194,18 @@ describe.skipIf(!enabled)("form builder definitions (test database)", { timeout:
     expect(await refusal(create("hr", ["Petty cash", null, "INTERNAL", "VOUCHER", "HR_ASSIGNS", "OUTLET", "APPROVAL"]))).toMatch(/form_bad_settings/);
     expect(await refusal(create("hr", ["Audit", null, "INTERNAL", "OUTLET_AUDIT", "HR_ASSIGNS", "OUTLET", "APPROVAL"]))).toMatch(/form_bad_settings/);
     expect(await refusal(create("hr", ["Audit", null, "INTERNAL", "HR_SCREENING", "HR_ASSIGNS", "OUTLET", "NONE"]))).toMatch(/form_bad_settings/);
+    // WP1 F7: an outlet audit is about an outlet and a supervision check about an employee, or it could never be started.
+    for (const subject of ["EMPLOYEE", "OUTLET_AND_EMPLOYEE", "NONE"]) {
+      expect(await refusal(create("hr", ["Audit", null, "INTERNAL", "OUTLET_AUDIT", "HR_ASSIGNS", subject, "HR_REVIEW"])), subject).toMatch(/form_bad_settings/);
+    }
+    for (const subject of ["OUTLET", "NONE"]) {
+      expect(await refusal(create("hr", ["Check", null, "INTERNAL", "SUPERVISION_CHECK", "HR_ASSIGNS", subject, "HR_REVIEW"])), subject).toMatch(/form_bad_settings/);
+    }
+    for (const subject of ["EMPLOYEE", "OUTLET_AND_EMPLOYEE"]) {
+      expect(await refusal(create("hr", ["Check", null, "INTERNAL", "SUPERVISION_CHECK", "HR_ASSIGNS", subject, "HR_REVIEW"])), subject).toBe("allowed");
+    }
     const audit = await create();
+    expect(await refusal(call("hr", `SELECT app_form_update_template($1::uuid, 'Opening checklist', NULL, 'HR_ASSIGNS', 'EMPLOYEE', 'HR_REVIEW')`, audit))).toMatch(/form_bad_settings/);
     expect(await refusal(save(audit, [{ key: "Bad Key", label: "X", type: "YES_NO" }]))).toMatch(/form_bad_field/);
     expect(await refusal(save(audit, [{ key: "a", label: "A", type: "YES_NO" }, { key: "a", label: "B", type: "DATE" }]))).toMatch(/form_duplicate_key/);
     expect(await refusal(save(audit, [{ key: "c", label: "C", type: "DROPDOWN" }]))).toMatch(/form_bad_option/);

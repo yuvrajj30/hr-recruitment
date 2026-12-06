@@ -60,7 +60,7 @@ export const FORM_DB_MESSAGES: Record<string, string> = {
   form_file_kind: "That kind of file is not allowed for this question.",
   form_file_limit: "That file goes over a limit: 5 MB per file, the number of files the question allows, and 15 MB for the whole form. Remove a file first.",
   form_bad_link: "Choose how many days the link stays open: 1 to 30.",
-  form_bad_settings: "These form settings do not fit together. Only voucher forms are approved, and vouchers are always started by staff.",
+  form_bad_settings: "These form settings do not fit together. Only voucher forms are approved, vouchers are always started by staff, an outlet audit is about an outlet, and a supervision check is about an employee.",
 };
 
 const CODES = Object.keys(FORM_DB_MESSAGES).sort((a, b) => b.length - a.length);

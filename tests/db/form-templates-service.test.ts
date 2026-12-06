@@ -127,8 +127,10 @@ describe.skipIf(!enabled)("form template service (test database)", { timeout: 90
     expect((await listTemplates(db, ctx.hr, { status: "ARCHIVED" })).map((x) => x.id)).toContain(id);
     await restoreTemplate(deps(), ctx.hr, id);
     expect((await getTemplate(db, ctx.hr, id)).status).toBe("DRAFT");
-    await updateTemplate(deps(), ctx.hr, id, { title: "Renamed", description: null, starter: "HR_ASSIGNS", subject: "NONE", review: "NONE" });
-    expect(await getTemplate(db, ctx.hr, id)).toMatchObject({ title: "Renamed", subject: "NONE", review: "NONE" });
+    await updateTemplate(deps(), ctx.hr, id, { title: "Renamed", description: null, starter: "HR_ASSIGNS", subject: "OUTLET", review: "NONE" });
+    expect(await getTemplate(db, ctx.hr, id)).toMatchObject({ title: "Renamed", subject: "OUTLET", review: "NONE" });
+    // WP1 F7: an outlet audit about nothing could never be started, so the settings are refused.
+    await expect(updateTemplate(deps(), ctx.hr, id, { title: "Renamed", description: null, starter: "HR_ASSIGNS", subject: "NONE", review: "NONE" })).rejects.toThrow(/outlet audit is about an outlet/);
     await deleteTemplate(deps(), ctx.hr, id);
     await expect(getTemplate(db, ctx.hr, id)).rejects.toMatchObject({ code: "not_found" });
   });

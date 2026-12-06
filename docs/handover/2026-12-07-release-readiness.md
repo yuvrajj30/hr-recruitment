@@ -8,7 +8,7 @@ Everything here was done on the TEST database only.
 Three read-only reviews (attendance and employees; leave, tasks and the maintenance identity; form builder, internal
 forms, vouchers and `prisma/extra-constraints.sql`), then the main session checked the findings.
 
-**Result: no Critical finding. 4 Important, 19 Minor.** No way was found to read or write another organisation's rows,
+**Result: no Critical finding. 4 Important, 18 Minor** (19 reported; A7 turned out not to be one). No way was found to read or write another organisation's rows,
 no function trusts a user, organisation or role from a parameter, and there is no injectable dynamic SQL.
 
 "How checked" below is one of: **test** (a test on the test database shows it), **read** (the main session read the
@@ -27,25 +27,25 @@ code and agrees), **reviewer** (the reviewer's trace only; not re-checked yet).
 
 | # | Finding | Where | How checked | Proposed |
 |---|---|---|---|---|
-| A3 | An employee exit and a shift edit (or the rota fill) lock the employee and the shift in opposite order; one side is aborted as a deadlock and the rota fill for that organisation fails for the day. No data is damaged. | `guard_employee_status`, `guard_shift`, `att_sync_standard_shifts` | reviewer | Retry in the daily job; consider one lock order |
-| A4 | Correcting an open attendance record to closed can leave a break with no end. | `att_apply_correction` (`20261122000300_attendance_fixes` 80-131) | reviewer | Close open breaks in the same function |
-| A5 | `att_snapshot` and `shift_snapshot` are marked IMMUTABLE but their text depends on the session time zone. Consistent today because the app's sessions are UTC. | `20261122000100` 183, `20261122000500` 204 | reviewer | Mark STABLE |
-| A6 | HR can move an employee record's login link (`member_id`) with no history row of the change. | `employees` UPDATE grant (`20261121000000` 201) | reviewer | Record every link change |
-| A7 | `app_staff_role` takes one role with `LIMIT 1` and no order; a member may hold two role rows. | `app_staff_role` | reviewer | Unique index on the member, if one role per member is the rule |
+| A3 | An employee exit and a shift edit (or the rota fill) lock the employee and the shift in opposite order; one side is aborted as a deadlock and the rota fill for that organisation fails for the day. No data is damaged. | `guard_employee_status`, `guard_shift`, `att_sync_standard_shifts` | read | Retry in the daily job; consider one lock order |
+| A4 | Correcting an open attendance record to closed can leave a break with no end. | `att_apply_correction` (`20261122000300_attendance_fixes` 80-131) | read | **Fixed on the TEST database** (`20261207050000_wp1_small_fixes`) |
+| A5 | `att_snapshot` and `shift_snapshot` are marked IMMUTABLE but their text depends on the session time zone. Consistent today because the app's sessions are UTC. | `20261122000100` 183, `20261122000500` 204 | read | Mark STABLE |
+| A6 | HR can move an employee record's login link (`member_id`). The app does write an audit row (`employee.account_linked` / `employee.account_unlinked`, `src/lib/employees/employees.ts` 318), but the row does not say which account, and the database itself keeps no history of the link. Smaller than first reported. | `linkEmployeeAccount`; `employees` UPDATE grant (`20261121000000` 201) | read | Put the member id in the audit row |
+| A7 | **Not a finding.** `app_staff_role` takes one role with `LIMIT 1`, but a member can hold only one role row: unique index `organization_member_roles_member_id_key` (`20261115120000_three_roles` 314). | `app_staff_role` | read | None |
 | A8 | The policies on `employees`, `outlets`, `designations` and `employee_assignments` use `app_is_hr()` (role names), against the project rule of permission keys. Same result today. | `20261121000000` 183-189 | read (line 187) | Switch to permission keys in a later migration |
-| L3 | Approval does not check again that the leave type is still active, or that the person has no attendance on those days. | `leave_approve` (`20261123000300` 61-84) | reviewer | Re-check the type; warn in the preview |
+| L3 | Approval does not check again that the leave type is still active, or that the person has no attendance on those days. | `leave_approve` (`20261123000300` 61-84) | read | Re-check the type; warn in the preview |
 | L4 | A refund or adjustment written into a year that is already closed stays in that year, where it can no longer be used or carried over. | `app_cancel_leave`, exit trigger, `app_adjust_leave` | read (the RESTORED rows use the request's year) | Write it into the current year when the old one is closed |
-| L5 | After a task is reassigned, the new owner can read the earlier owner's submissions and evidence, and the earlier owner is not told. | `own_rows` policies (`20261124000000_tasks` 272-279), `app_edit_task` | reviewer | Owner decision: intended or not |
-| L6 | A task file key is not tied to the organisation in the database; the app and the download routes do tie it. Defence in depth. | `task_file_ok` | reviewer | Put the organisation id in the key |
-| L7 | Cancelling leave runs the rota fill for the whole organisation inside the request. | `app_cancel_leave` (`20261123000500` 89-91) | reviewer | Fill for the one employee only |
+| L5 | After a task is reassigned, the new owner can read the earlier owner's submissions and evidence, and the earlier owner is not told. | `own_rows` policies (`20261124000000_tasks` 272-279), `app_edit_task` | read | Owner decision: intended or not |
+| L6 | A task file key is not tied to the organisation in the database; the app and the download routes do tie it. Defence in depth. | `task_file_ok` | read | Put the organisation id in the key |
+| L7 | Cancelling leave runs the rota fill for the whole organisation inside the request. | `app_cancel_leave` (`20261123000500` 89-91) | read | Fill for the one employee only |
 | L8 | The housekeeping test date accepts any past date and would write permanent ledger rows for it. Only the maintenance account can call it. | `app_leave_housekeeping` line 186 | read | Refuse a date more than a few days back |
-| F1 | An optional date field holding only spaces makes submitting a sign-off voucher fail with a raw database error. | `app_iform_submit` line 207, `check_voucher_revision` line 109 (`20261203000000_voucher_sign_off`) | read | `btrim` before the cast, in a new migration |
-| F2 | People who review forms or approve or pay vouchers can read other people's unsubmitted drafts, and an HR Manager who is the subject of a check can read it. The table comment says otherwise. | `hr_reads`, `voucher_readers` policies | reviewer | Owner decision: restrict, or correct the comment |
-| F3 | `app_iform_remove_file` looks the file up before checking who is calling. Needs direct SQL as the app account and a random file id. | `20261129000300_internal_forms_functions` line 428 | read | Check identity first |
-| F4 | "Paid once" and the voucher status steps are enforced by the functions only; there is no unique index or status trigger behind them. | `voucher_payments`, `internal_form_submissions` | reviewer | Add a partial unique index and a transition guard |
-| F5 | The person filling in a check may be the employee the check is about. | `app_iform_assign`, `app_iform_reassign` | reviewer | Refuse it |
+| F1 | An optional date field holding only spaces makes submitting a sign-off voucher fail with a raw database error. | `app_iform_submit` line 207, `check_voucher_revision` line 109 (`20261203000000_voucher_sign_off`) | read | **Fixed on the TEST database** (`20261207050000_wp1_small_fixes`) |
+| F2 | People who review forms or approve or pay vouchers can read other people's unsubmitted drafts, and an HR Manager who is the subject of a check can read it. The table comment says otherwise. | `hr_reads`, `voucher_readers` policies | read | Owner decision: restrict, or correct the comment |
+| F3 | `app_iform_remove_file` looks the file up before checking who is calling. Needs direct SQL as the app account and a random file id. | `20261129000300_internal_forms_functions` line 428 | read | **Fixed on the TEST database** (`20261207050000_wp1_small_fixes`) |
+| F4 | "Paid once" and the voucher status steps are enforced by the functions only; there is no unique index or status trigger behind them. | `voucher_payments`, `internal_form_submissions` | read | Add a partial unique index and a transition guard |
+| F5 | The person filling in a check may be the employee the check is about. | `app_iform_assign`, `app_iform_reassign` | read | Refuse it |
 | F6 | `prisma/extra-constraints.sql` is not applied by anything and nothing checks it. It is a copy of the end of the first migration and two of its functions are out of date; running it would undo the candidate-privacy rule on history rows. `CLAUDE.md` describes it as live. | `prisma/extra-constraints.sql`, `CLAUDE.md` line 38, `prisma/schema.prisma` 8, 1536, 1641 | read (no script or test refers to it) | Mark the file as historical and correct `CLAUDE.md`; no migration |
-| F7 | An outlet audit or supervision check can be saved and published with a subject it can never be started with. | `form_check_settings` (`20261203000000` 24-36) against `iform_subject_label` (`20261129000300` 62-66) | read | Same pairing rule in the settings check |
+| F7 | An outlet audit or supervision check can be saved and published with a subject it can never be started with. | `form_check_settings` (`20261203000000` 24-36) against `iform_subject_label` (`20261129000300` 62-66) | read | **Fixed on the TEST database** (`20261207050000_wp1_small_fixes`) |
 
 ### A1 fix
 
@@ -105,6 +105,24 @@ Minor notes from the review, for later work packages:
   60-second statement limit a close that waits on several open HR actions could time out and run again the next day.
 - Before this pass: an EXPIRED row exists once per employee, type and year, so a credit written into a closed year
   keeps that year above zero and the close retries it nightly (same root as L4).
+
+### Four small fixes (7 Dec)
+
+A4, F1, F3 and F7 are fixed in one migration, `20261207050000_wp1_small_fixes`, on the TEST database only. Each of
+the five functions is a copy of its latest definition with one marked block; `tests/db/wp1-small-fixes.test.ts`
+checks that nothing else changed, and each fix has a test next to its feature that failed before the migration.
+
+- **A4** `att_apply_correction`: a break still running ends at the new clock-out when a record is corrected to closed.
+- **F1** `app_iform_submit`, `check_voucher_revision`: an optional voucher date of spaces only counts as not given.
+- **F3** `app_iform_remove_file`: refuses a caller without a staff session before it looks the file up.
+- **F7** `form_check_settings`: an outlet audit must be about an outlet and a supervision check about an employee
+  (or outlet and employee). Forms saved earlier are not touched. The form screen still offers every subject, so the
+  refusal message now names the rule; narrowing the choices on the screen is left for the usability pass.
+
+Test database: 76 migrations; pending for release: 19. Full suite: 956.
+
+Still open from the Minor table: A3, A5, A6, L3, L4, L6, L7, L8, F4, F6 (left for later), and three rule decisions
+for the owner: L5, F2, F5.
 
 ### Functions and policies reviewed
 
@@ -188,5 +206,6 @@ above.
 
 ### Not covered by WP1
 
-Nothing was run by the reviewers. Findings marked "reviewer" still need the main session's check before a fix.
-L2 and A3 need two-connection tests; L7 needs a load test.
+Nothing was run by the reviewers. Every finding has now been checked by the main session (7 Dec): the four Important
+ones by test, the Minor ones by reading the code. A3 (deadlock) and L7 (whole-organisation rota fill inside a request)
+are confirmed as code paths; neither has been reproduced, which would need a two-connection and a load test.

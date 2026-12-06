@@ -324,6 +324,11 @@ describe.skipIf(!enabled)("internal forms (test database)", { timeout: 120_000 }
     for (let i = 0; i < 4; i++) await addFile("b", "emp", s3);
     expect((await as("b", "emp", `SELECT app_iform_add_file($1, 'photo', $2, 'a.jpg', 'image/jpeg', 100, $3)::text`, [s3, newKey(), sha])).error).toMatch(/form_files_too_many/);
     expect((await as("b", "emp2", `SELECT app_iform_add_file($1, 'photo', $2, 'a.jpg', 'image/jpeg', 100, $3)::text`, [s, newKey(), sha])).error).toMatch(/form_not_editable/);
+    // WP1 F3: removing a file asks who is calling before it looks the file up (no session: refused as such, for any id).
+    const noSession = (id: string) => rt.query(`SELECT app_iform_remove_file($1)`, [id]).then(() => "allowed", (e: Error) => e.message);
+    expect(await noSession(crypto.randomUUID())).toMatch(/not allowed/);
+    expect(await noSession(f1)).toMatch(/not allowed/);
+    expect((await as("b", "emp2", `SELECT app_iform_remove_file($1)`, [crypto.randomUUID()])).error).toMatch(/not_found/); // signed in: as before
   });
 
   it("a filler who left cannot submit, and HR still sees the draft", async () => {
