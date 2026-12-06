@@ -184,6 +184,14 @@ describe.skipIf(!enabled)("sign-off vouchers (test database)", { timeout: 120_00
     expect((await sub(s)).status).toBe("CANCELLED");
   });
 
+  it("an optional date left as spaces counts as not given, not as a database error (WP1 F1)", async () => {
+    const OPT_DATE = { key: "when", label: "When", type: "DATE", required: false, config: { role: "voucher_date" } };
+    const s = await start("a", "emp", await signOffForm("a", [DESCRIPTION, OPT_AMOUNT, OPT_DATE]));
+    await draft("a", "emp", s, { what: "Dropped a tray", when: "   " });
+    expect((await submit("a", "emp", s, 0)).error).toBeUndefined();
+    expect(await rev1(s)).toEqual({ amount: null, spent_on: null });
+  });
+
   it("in-flight vouchers keep their mode: a form with vouchers cannot switch; an untouched one can; the mode never changes", async () => {
     const tpl = (await create("a", "APPROVAL")).rows[0]!.id as string;
     expect((await fieldsAndPublish("a", tpl, PAY_FIELDS)).error).toBeUndefined();

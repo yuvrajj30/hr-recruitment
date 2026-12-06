@@ -444,6 +444,20 @@ describe.skipIf(!enabled)("attendance (test database)", () => {
     expect((await as("a", "hr", `UPDATE employees SET joined_on = '2025-06-01' WHERE id = $1`, [a.e.nologin])).error).toBeUndefined(); // earlier is fine
   });
 
+  it("ends a break still running when a record is corrected to closed (WP1 A4)", async () => {
+    const a = w.a;
+    await closeOpen(a.e.emp);
+    const id = (await ok("a", "emp", `SELECT app_clock_in(NULL, NULL) AS id`))[0]!.id as string;
+    await ok("a", "emp", `SELECT app_break(true)`);
+    const before = await rec(id);
+    await ok("a", "hr", `SELECT app_hr_correct_attendance($1, $2::timestamptz, now(), NULL, false, NULL, 'Forgot to clock out')`, [id, before.clock_in_at]);
+    const after = await rec(id);
+    expect(after).toMatchObject({ status: "CLOSED", break_minutes: 0 });
+    const breaks = (await raw.query(`SELECT ends_at FROM attendance_breaks WHERE record_id = $1`, [id])).rows;
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0].ends_at).toEqual(after.clock_out_at); // the break ends with the record, not left running
+  });
+
   describe("at the same moment, on two connections", () => {
     let c2: Client;
     beforeAll(async () => {
