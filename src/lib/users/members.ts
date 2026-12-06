@@ -182,6 +182,10 @@ export async function createInvitation(deps: UserDeps, ctx: AuthContext, input: 
   } catch (error) {
     // An open invitation this person may not see (an HR Manager invitation, as seen by an HR Manager).
     if (isUniqueViolation(error)) throw conflict("An invitation for this email is already pending. Ask a Super Admin.");
+    // The database allows 5 links per email per organisation in 24 hours (invitation_sign_in_to_join migration).
+    if (String((error as Error)?.message ?? "").includes("invitation_limit")) {
+      throw conflict("Too many invitation links have been made for this email address today. Try again tomorrow.");
+    }
     throw error;
   }
 }

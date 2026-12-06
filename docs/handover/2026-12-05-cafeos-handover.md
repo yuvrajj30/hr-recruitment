@@ -12,20 +12,22 @@ It contains no passwords, connection strings or personal data. Those live in git
 
 ## 0. Start here: current state and the very next step
 
-**Updated 6 Dec 2026 (evening): step 5 and two test fixes merged; nothing released.**
+**Updated 6 Dec 2026 (night): step 5, two test fixes and the M3/M4 follow-up merged; invitation hardening built on `fix/invitation-hardening`; nothing released.**
 
 **Done since the 5 Dec report:**
 - The audit branch was merged into `main` as **50068f9 (PR #11)**.
 - **The owner ran `npm run db:verify-roles` on the real database on 5 Dec, and every check passed.**
 - **Form Builder step 5 (interview evaluation forms, §3a)** was reviewed twice and merged as **5ac49be (PR #12)**.
 - **Invitation test fix** merged as **a051703 (PR #13)**. `tests/db/invitation-acceptance.test.ts` used to lock itself out when the full suite ran twice within 15 minutes, because it always signed in from one address. Each test world now uses its own random documentation address (`2001:db8::/32`).
+- **Evaluation follow-up (M3, M4)** merged as **4c8fd53 (PR #16)**: a draft save with no evaluation keeps the saved draft (migration `20261206000000_feedback_draft_keep`), plus six race tests.
+- **Invitation hardening** (§4, "Invitation hardening") is built and reviewed on branch `fix/invitation-hardening`, with 2 migrations on the TEST DB only.
 - **Sunday leave test fix** merged as **9111b2f (PR #14)**. Two leave tests used to fail on Sundays. They now pass on a Sunday (checked 6 Dec), and a failed run can no longer leave a leave request behind.
 
 **Where things are:**
-- **`main`:** 9111b2f, with 67 migrations (the 57 released, step 4's 5, the audit's 1, and step 5's 4). Branch `fix/evaluation-m3-m4` adds a 68th (§3a, M3).
+- **`main`:** 4c8fd53, with 68 migrations (the 57 released, step 4's 5, the audit's 1, and step 5's 5). Branch `fix/invitation-hardening` adds 2 more (§4).
 - **Main checkout:** `C:\Projects\hr-recruitment` is on `main` at 31c8a11 and clean. It is deliberately not pulled (see section 5).
 - **Real database (`hr_recruitment`):** 57 migrations applied. None of the step-4, audit or step-5 migrations are on it.
-- **Test database (`hr_recruitment_test`):** all 68 migrations applied (including `20261206000000_feedback_draft_keep` from `fix/evaluation-m3-m4`).
+- **Test database (`hr_recruitment_test`):** 70 migrations applied: the 68 on `main` plus the 2 invitation-hardening ones. It also holds a browser-check organisation, "Invite Check Cafe", made on 6 Dec.
 
 **Working notes for agents:**
 - **Only one session may run the DB tests at a time.** They share `hr_recruitment_test`.
@@ -196,16 +198,16 @@ It contains no passwords, connection strings or personal data. Those live in git
     3. This report now says "per interview", not "per candidate".
   - **Minor items:**
     - M2 (still deferred): the database takes the notice value from the app, with only a length check.
-    - **M3 (fixed on `fix/evaluation-m3-m4`, 6 Dec):** a draft save that sent no evaluation used to clear the saved evaluation draft.
+    - **M3 (fixed, merged in PR #16, 6 Dec):** a draft save that sent no evaluation used to clear the saved evaluation draft.
       - New migration `20261206000000_feedback_draft_keep` replaces `app_save_feedback_draft` with a verbatim copy plus one marked block (`-- BEGIN/END keep-draft change`): NULL keeps the saved draft; `{}` clears it.
       - Applied to the TEST DB only (by the owner, 6 Dec). Tests: the behaviour, and the live body = the step-5 body plus only the marked block.
-    - **M4 (fixed on `fix/evaluation-m3-m4`, 6 Dec):** six new race tests in `tests/db/evaluation-races.test.ts`.
+    - **M4 (fixed, merged in PR #16, 6 Dec):** six new race tests in `tests/db/evaluation-races.test.ts`.
       - A draft save against a cancel and against a no-show, and a form switch against a submit, each in both orders.
       - Each also asserts the second transaction is blocked until the first commits; no deadlocks.
     - The review of that change approved it. Coverage it noted as acceptable, not added: a draft save against a form switch (same locks as the submit case); the body test does not check SECURITY DEFINER, `search_path` or the grant (checked by reading the SQL).
 
 **Release (later, after step 4):**
-- Add the step-5 migrations to the release scripts' `EXPECTED_PENDING`: the 4 above plus `20261206000000_feedback_draft_keep` (M3) once `fix/evaluation-m3-m4` is merged, so 5 in all.
+- Add the step-5 migrations to the release scripts' `EXPECTED_PENDING`: the 4 above plus `20261206000000_feedback_draft_keep` (M3, merged), so 5 in all.
 - Then: preflight → backup → restore-verify → rehearsal → migrate → post-checks.
 - Pull `main` into the main checkout only afterwards.
 
@@ -244,10 +246,25 @@ A whole-codebase read-only security audit was run (Opus reviewer). The productio
 
 ### Not fixed (decisions for the owner or later work)
 
-**Invitations**
-- **Invitation create/resend has no per-email limit.** It is no longer exploitable for password guessing (fix 1), but it could be used to spam an address.
-- **The invite page reveals whether an email already has a CafeOS account** (to whoever holds the link, i.e. the invited person, or an admin who sent it).
-- A cleaner long-term design: an existing account joins only after a normal sign-in, so the invite page never takes a password.
+**Invitations: done on `fix/invitation-hardening` (6 Dec), see "Invitation hardening" below.** What stays open there:
+- One person with invite rights can use up the 5 daily links for an email, which blocks a re-invite of that email in the same organisation for up to 24 hours. Other organisations are not affected.
+- The `auth.organization_switched` audit row written on joining records the id of the organisation the person came from, in the new organisation's log. The ordinary organisation switch (`src/lib/auth/org-switch.ts`) already does the same.
+- `users.email` has no lower-case check. Sign-in and invitations only ever store lower-case, but a row written by hand with capitals would be missed by the "account already exists" check.
+
+### Invitation hardening (branch `fix/invitation-hardening`, 6 Dec; plan `docs/superpowers/plans/2026-12-06-invitation-hardening.md`)
+
+Owner decisions: existing accounts **sign in to join**, a **daily limit** on links, and a **neutral page with two paths**.
+
+- **Existing accounts join only after a normal sign-in.** The invite page never takes an existing account's password, so this supersedes audit fix 1 (the sign-in-limit bridging in `accept.ts` is removed).
+  - `app_accept_invitation` (new accounts) refuses an email that already has an account with `sign_in_required`, before any password is looked at. The answer is the same whatever password was typed.
+  - New `app_accept_invitation_as_me`: the person comes from their session; their email must be the invited one. It adds the membership and role, marks the invitation used, moves the session to the new organisation and writes both audit rows.
+- **The page is neutral.** Signed out, everyone sees "Already have a CafeOS account? Sign in to accept" and "New here? Create your account". The app no longer reads whether an account exists. Signed in as the invited email: one Join button. Signed in as someone else: a message and a sign-out button.
+- **Daily limit.** A trigger on `staff_invitations` allows 5 links per email per organisation in 24 hours, by the database clock. Resends count, and so do rows the sender cannot see.
+- **Sign-in with no active organisation (review finding).** Sign-in used to refuse such an account, so it could not accept a new invitation at all. `app_sign_in` now also succeeds for it **while it holds a valid open invitation**; the session starts with no organisation and no permissions. The dashboard shows "Open your invitation link to join" for that state.
+- `/invite/*` is sent with `no-store` and `no-referrer`, like `/f/*`.
+- **Migrations (TEST DB only):** `20261206010000_invitation_sign_in_to_join`, `20261206020000_sign_in_with_open_invitation`. Both replaced functions are verbatim copies with one marked block; a test compares each live body with the original.
+- **Checks:** see the PR. Browser check on a test-DB site covered both paths, the sign-in round trip, the wrong-account message and the no-organisation sign-in.
+- **Release:** these 2 migrations go with a later release; add them to the release scripts' `EXPECTED_PENDING` then. They do not depend on step 4 or step 5.
 
 **Screening forms**
 - **M5:** the `candidate.removed` audit line's `filesDeleted` count leaves out staged screening uploads. Only the count is wrong; no data is affected.
@@ -324,7 +341,7 @@ npm run db:verify-roles            # read-only privilege check (uses .env)
 3. **Form Builder step 5: interview evaluation forms.** ~~Merge it.~~ **Merged** as 5ac49be (PR #12). Next: the `2026-12-2` notice goes through the same legal review, then step 5 is released separately after step 4.
 3a. **Employee privacy notice.** Staff-authored feedback is personal data about the interviewer too. That needs its own employee notice, kept separate from the candidate notice. It is open and not built.
 4. **Milestone 7, release readiness:** security pass over the not-audited areas listed in §4, privacy, backup/restore drills, monitoring, and browser checks of every module.
-5. **Invitation hardening** (the open items in §4).
+5. ~~Invitation hardening (the open items in §4).~~ **Built** on `fix/invitation-hardening` (6 Dec); 2 migrations on the TEST DB only, to be released later.
 6. **Petpooja integration**, last, only with the real API details. Do not build a guessed API or fake sales data. It goes in a Super Admin-only integration area, separate from any sales dashboard.
 
 ---

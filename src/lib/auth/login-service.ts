@@ -27,7 +27,9 @@ export type LoginResult =
       expiresAt: Date;
       absoluteExpiresAt: Date;
       user: { id: string; email: string; name: string };
-      organization: { id: string; name: string; slug: string };
+      // null only for an account with no active workspace that holds an open invitation: it may sign in to accept
+      // it (migration 20261206020000_sign_in_with_open_invitation) and reaches nothing of any company until then.
+      organization: { id: string; name: string; slug: string } | null;
     }
   // Every kind of failure (wrong password, unknown email, disabled account, no workspace)
   // returns exactly this, so the answer never reveals which accounts exist.
@@ -39,9 +41,9 @@ export type SignedInRow = {
   user_id: string;
   email: string;
   name: string;
-  organization_id: string;
-  organization_name: string;
-  organization_slug: string;
+  organization_id: string | null;
+  organization_name: string | null;
+  organization_slug: string | null;
 };
 
 export type SignInArgs = {
@@ -146,6 +148,9 @@ export async function loginWithPassword(
     expiresAt,
     absoluteExpiresAt,
     user: { id: signedIn.user_id, email: signedIn.email, name: signedIn.name },
-    organization: { id: signedIn.organization_id, name: signedIn.organization_name, slug: signedIn.organization_slug },
+    organization:
+      signedIn.organization_id && signedIn.organization_name && signedIn.organization_slug
+        ? { id: signedIn.organization_id, name: signedIn.organization_name, slug: signedIn.organization_slug }
+        : null,
   };
 }
