@@ -26,7 +26,7 @@ type Meta = Record<string, string | number | boolean | null>;
 // Database refusals -> messages for people; anything else is passed on unchanged. Only PostgreSQL's own message is
 // read (a whole Prisma error can echo what a user typed, e.g. a note).
 const CONFLICTS = new Set([
-  "leave_overlap", "leave_requests_no_overlap", "request_not_pending", "own_request", "leave_already_started", "leave_insufficient_balance",
+  "leave_overlap", "leave_requests_no_overlap", "request_not_pending", "own_request", "own_balance", "leave_already_started", "leave_insufficient_balance",
   "holidays_organization_id_outlet_day_key", "leave_types_organization_id_code_key",
 ]);
 function friendly(error: unknown): Error {
