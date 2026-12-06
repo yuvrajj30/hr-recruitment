@@ -12,35 +12,33 @@ It contains no passwords, connection strings or personal data. Those live in git
 
 ## 0. Start here: current state and the very next step
 
-**Updated 6 Dec 2026 (Form Builder step 5).**
+**Updated 6 Dec 2026 (evening): step 5 and two test fixes merged; nothing released.**
 
 **Done since the 5 Dec report:**
-- The audit branch `audit/2026-12-05` was committed as 291fea3 and merged into `main` as **50068f9 (PR #11)**.
+- The audit branch was merged into `main` as **50068f9 (PR #11)**.
 - **The owner ran `npm run db:verify-roles` on the real database on 5 Dec, and every check passed.**
+- **Form Builder step 5 (interview evaluation forms, §3a)** was reviewed twice and merged as **5ac49be (PR #12)**.
+- **Invitation test fix** merged as **a051703 (PR #13)**. `tests/db/invitation-acceptance.test.ts` used to lock itself out when the full suite ran twice within 15 minutes, because it always signed in from one address. Each test world now uses its own random documentation address (`2001:db8::/32`).
+- **Sunday leave test fix** merged as **9111b2f (PR #14)**. Two leave tests used to fail on Sundays. They now pass on a Sunday (checked 6 Dec), and a failed run can no longer leave a leave request behind.
 
-**Where the latest work is:**
-- **Worktree:** `C:\Projects\hr-recruitment\.claude\worktrees\gallant-varahamihira-6ca469`
-- **Branch:** `milestone-6-step5`, cut from `main` at 50068f9. It carries Form Builder step 5, interview evaluation forms (§3a).
-- **Pull request:** [#12](https://github.com/yuvrajj30/hr-recruitment/pull/12), open into `main`. It is pushed and mergeable, and the repo runs no CI.
-- **Built and reviewed on the TEST database only.** Its 4 new migrations are applied to `hr_recruitment_test` and to nothing else.
-
-**Other places:**
-- **Main checkout:** `C:\Projects\hr-recruitment` is on `main` at 31c8a11. It is deliberately not pulled (see section 5).
+**Where things are:**
+- **`main`:** 9111b2f, with 67 migrations (the 57 released, step 4's 5, the audit's 1, and step 5's 4).
+- **Main checkout:** `C:\Projects\hr-recruitment` is on `main` at 31c8a11 and clean. It is deliberately not pulled (see section 5).
 - **Real database (`hr_recruitment`):** 57 migrations applied. None of the step-4, audit or step-5 migrations are on it.
-- **Test database (`hr_recruitment_test`):** all 67 migrations applied (`main`'s 63 plus step 5's 4).
+- **Test database (`hr_recruitment_test`):** all 67 migrations applied.
 
 **Working notes for agents:**
 - **Only one session may run the DB tests at a time.** They share `hr_recruitment_test`.
-- **Two leave tests fail on Sundays** (`tests/db/leave.test.ts`: "keeps the shift on a holiday inside leave…" and "returns exactly the days charged…"). The fix is on `fix/leave-test-sunday` 5709690, which is local only and not merged. These failures are not caused by other work.
-- **Fixed on branch `fix/invitation-test-ip`:** `tests/db/invitation-acceptance.test.ts` used to lock itself out when the full suite ran twice within 15 minutes.
-  - It signed in from one fixed address (203.0.113.7), and the app allows 20 failed sign-ins per address in 15 minutes.
-  - Each test world now signs in from its own random documentation address (`2001:db8::/32`), so back-to-back runs pass.
+- The two known test flakes (Sunday leave tests, invitation lockout on back-to-back runs) are fixed. Each fix was checked by running its own file repeatedly; the full suite has not yet been run twice in a row since.
+
+**Release hold (owner decision, 6 Dec):** the owner is arranging a **qualified legal review of both candidate privacy notices**: `2026-12-1` (step 4) and `2026-12-2` (step 5). **Do not release step 4 or step 5 to the real database until the owner approves.** All database work stays on the test database until then.
 
 **Exact next steps, in order:**
-1. **Review and merge the step-5 pull request** (the audit session reviews and merges).
-2. **Owner or legal approves the privacy notice wording**: the step-4 wording (section 5, step 1) and the step-5 candidate notice version `2026-12-2` (§3a).
-3. **Release step 4 and the audit migration to the real database** (section 5, steps 3-5). The owner runs it.
-4. **Release step 5 separately** after that (§3a, "Release").
+1. **Legal review of both candidate privacy notices.** The owner arranges it; agents wait for the owner's approval.
+2. **Release step 4 and the audit migration to the real database** (section 5, steps 3-5). The owner runs it, after approval.
+3. **Release step 5 separately** after that (§3a, "Release").
+4. **Employee privacy notice** for staff-authored feedback: open, not built (§7).
+5. **Milestone 7, release readiness** (§7).
 
 ---
 
@@ -85,7 +83,7 @@ It contains no passwords, connection strings or personal data. Those live in git
 | 3 | Leave | Released (real DB) |
 | 4 | Outlet operations part 1 (tasks + notifications) | Released (real DB). Petpooja parts deferred (see §7) |
 | 5 | HR reports | Merged; no migration |
-| 6 | Form Builder | Steps 1–3b **released** (real DB 3 Dec). **Step 4 (screening) merged to `main`, NOT released.** **Step 5 (interview evaluation forms) built and reviewed on the TEST DB** (branch `milestone-6-step5`, 4 migrations, §3a), not released |
+| 6 | Form Builder | Steps 1–3b **released** (real DB 3 Dec). **Step 4 (screening) merged to `main`, NOT released.** **Step 5 (interview evaluation forms) merged to `main`** (5ac49be, PR #12, 4 migrations, §3a), NOT released |
 | 7 | Release readiness (security, privacy, backup/restore, monitoring, browser checks) | Not started |
 | – | Petpooja sales integration | Deliberately last; needs the real API details first |
 
@@ -132,7 +130,7 @@ It contains no passwords, connection strings or personal data. Those live in git
 
 ---
 
-## 3a. Form Builder step 5: interview evaluation forms (branch `milestone-6-step5`, TEST DB only)
+## 3a. Form Builder step 5: interview evaluation forms (merged as PR #12, merge 5ac49be; TEST DB only)
 
 **Plan:** `docs/superpowers/plans/2026-12-05-form-builder-step5-evaluation.md`.
 
@@ -273,7 +271,7 @@ A whole-codebase read-only security audit was run (Opus reviewer). The productio
 
 The owner does each step themselves; agents may not run real-DB changes.
 
-1. **Owner or legal review of the privacy notice wording** (`/careers/<org>/privacy`, version `2026-12-1`): screening answers and files, the yes/no answers kept for counts after removal, and the address fingerprint.
+1. **Legal review of the privacy notice wording** (the owner is arranging a qualified legal review, 6 Dec; it covers `2026-12-1` here and `2026-12-2` for step 5) (`/careers/<org>/privacy`, version `2026-12-1`): screening answers and files, the yes/no answers kept for counts after removal, and the address fingerprint.
 2. Merge `audit/2026-12-05` (after review).
 3. **Update the release scripts** `scripts/ops/release-preflight.cjs` and `release-migrate.cjs`: set `EXPECTED_PENDING` to the 6 new migrations:
    - `20261204000000_screening_tables`
@@ -317,8 +315,8 @@ npm run db:verify-roles            # read-only privilege check (uses .env)
 ## 7. Next work, in order
 
 1. ~~Review and merge `audit/2026-12-05`; the owner runs `npm run db:verify-roles` once.~~ **Done:** merged as 50068f9 (PR #11), and `db:verify-roles` passed on the real DB on 5 Dec.
-2. Release step 4 (§5), after the privacy wording is approved.
-3. **Form Builder step 5: interview evaluation forms.** Built and reviewed on the test DB (§3a). Next: merge it, get the `2026-12-2` notice wording reviewed, then release it separately after step 4.
+2. Release step 4 (§5), after the owner approves the legal review of the privacy wording.
+3. **Form Builder step 5: interview evaluation forms.** ~~Merge it.~~ **Merged** as 5ac49be (PR #12). Next: the `2026-12-2` notice goes through the same legal review, then step 5 is released separately after step 4.
 3a. **Employee privacy notice.** Staff-authored feedback is personal data about the interviewer too. That needs its own employee notice, kept separate from the candidate notice. It is open and not built.
 4. **Milestone 7, release readiness:** security pass over the not-audited areas listed in §4, privacy, backup/restore drills, monitoring, and browser checks of every module.
 5. **Invitation hardening** (the open items in §4).
