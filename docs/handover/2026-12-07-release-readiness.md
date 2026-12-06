@@ -20,8 +20,8 @@ code and agrees), **reviewer** (the reviewer's trace only; not re-checked yet).
 |---|---|---|---|---|
 | A1 | Guard triggers answer questions about another organisation. They are SECURITY DEFINER BEFORE triggers that trust the row's `organization_id`, and they run before the row-level-security check. An HR Manager of organisation A who knows organisation B's internal ids gets a different refusal for "no such employee", "employee has left", "outlet closed" and "manager not active", can find joining and leaving dates by trying dates, and briefly holds B's employee lock. Nothing is read or written across organisations. | `guard_shift` (`20261122000500_standard_shifts_fixes` 31-117), `guard_employee_manager` (`20261121010000_employee_management_fixes` 13-36), `guard_employee_status` (`20261123000100_leave_functions` 616-671, lock and time zone only) | **test**: `tests/db/guard-foreign-organization.test.ts` fails today (4 different answers for shifts, 2 for employees) | **Fixed on the TEST database** (7 Dec), migrations `20261207000000_guard_triggers_own_organization` and `20261207010000_own_organization_first`. See "A1 fix" below |
 | A2 | An HR Manager cannot approve their own attendance correction request, but can change, void or add their own attendance through the direct HR functions, which only flag the change as a self-edit. | `app_hr_record_attendance`, `app_hr_correct_attendance`, `app_hr_void_attendance` (`20261122000100_attendance_records` 559-644) | **read**: the flag is written on purpose at lines 581, 616, 639 | Owner decision: keep (flag only) or forbid when another person can do it |
-| L1 | A person with `leave:manage` can add days to their own leave balance. Deciding and recording leave refuse one's own; adjusting does not. The ledger row names who did it. | `app_adjust_leave` (`20261123000100_leave_functions` 359-381) | **read** | Fix proposed (new migration, refuse one's own unless nobody else can adjust); owner to confirm the rule |
-| L2 | The year close does not take the per-employee leave lock. An approval or adjustment committed during the first run on or after 1 February can leave a negative balance or carry over days that were just used. | `app_leave_housekeeping` (`20261123000300_leave_review_fixes` 225-245) | **read**; a two-connection test is still to write | Fix proposed: take the same advisory lock as `leave_lock_employee` inside the loop and read the balance again under it |
+| L1 | A person with `leave:manage` can add days to their own leave balance. Deciding and recording leave refuse one's own; adjusting does not. The ledger row names who did it. | `app_adjust_leave` (`20261123000100_leave_functions` 359-381) | **read** | **Fixed on the TEST database** (7 Dec), migration `20261207020000_leave_own_balance_and_year_close_lock`: refused with `own_balance` unless nobody else can adjust. Test in `tests/db/leave.test.ts` |
+| L2 | The year close does not take the per-employee leave lock. An approval or adjustment committed during the first run on or after 1 February can leave a negative balance or carry over days that were just used. | `app_leave_housekeeping` (`20261123000300_leave_review_fixes` 225-245) | **test**: with an adjustment open on a second connection the close did not wait | **Fixed on the TEST database** (7 Dec), same migration: the close takes the `leave_lock_employee` lock per employee and reads the balance again |
 
 ### Minor
 
@@ -65,7 +65,8 @@ code and agrees), **reviewer** (the reviewer's trace only; not re-checked yet).
   Full suite: 947 of 947.
 - This also closes the session-less variant (a raw connection with no session was treated as "the system" by
   `guard_shift`).
-- The test database now has 72 migrations; the real database is untouched. Pending for release: 15.
+- After the leave fix (L1, L2) the test database has 73 migrations; the real database is untouched. Pending for release: 16.
+  Full suite after the leave fix: 950 of 950.
 
 ### Functions and policies reviewed
 

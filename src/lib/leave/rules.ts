@@ -157,6 +157,7 @@ export const LEAVE_DB_MESSAGES: Record<string, string> = {
   no_employee_record: "Your account is not linked to an employee record yet. Ask HR to link it.",
   request_not_pending: "This request has already been dealt with.",
   own_request: "Someone else must decide your own leave request.",
+  own_balance: "Someone else must adjust your own leave balance.",
   decision_note_required: "Give a note when rejecting a request.",
   reason_required: "Give a reason.",
   adjust_bad_days: "Enter the days in half-day steps, not zero.",

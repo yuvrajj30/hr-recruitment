@@ -2,6 +2,8 @@
 // DISPOSABLE test database only. As the app's restricted account through real session tokens (row-level security and
 // function rights apply), plus maintenance mode for the daily job. Plan: docs/superpowers/plans/2026-11-21-leave.md.
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/lib/db";
@@ -128,7 +130,7 @@ describe.skipIf(!enabled)("leave (test database)", () => {
   const balance = async (k: K, who: Emp, code: string, year: number) =>
     Number((await raw.query(`SELECT COALESCE(sum(days), 0) AS b FROM leave_ledger WHERE employee_id = $1 AND leave_type_id = $2 AND year = $3`, [w[k].e[who], await typeId(k, code), year])).rows[0].b);
   const adjust = (k: K, who: Emp, code: string, year: number, days: number) =>
-    ok(k, "sa", `SELECT app_adjust_leave($1, $2, $3, $4, 'Test balance')`, [w[k].e[who], w[k].type[code] ?? null, year, days]).then(async () => undefined);
+    ok(k, who === "sa" ? "hr" : "sa", `SELECT app_adjust_leave($1, $2, $3, $4, 'Test balance')`, [w[k].e[who], w[k].type[code] ?? null, year, days]).then(async () => undefined);
   const request = (k: K, who: Who, code: string, start: string, end: string, startHalf = false, endHalf = false, note: string | null = null) =>
     typeIdCached(k, code).then((t) => as(k, who, `SELECT app_request_leave($1, $2::date, $3::date, $4, $5, $6) AS id`, [t, start, end, startHalf, endHalf, note]));
   async function typeIdCached(k: K, code: string) {
@@ -640,6 +642,84 @@ describe.skipIf(!enabled)("leave (test database)", () => {
         await ok("a", "emp", `SELECT app_withdraw_leave($1)`, [pending.rows[0]!.id]);
         await ok("b", "hr", `SELECT app_cancel_leave($1, 'Test cleanup')`, [other[0]!.id]);
       }
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Milestone 7 WP1 (migration 20261207020000_leave_own_balance_and_year_close_lock): findings L1 and L2
+  // -------------------------------------------------------------------------
+  describe("own balance and the year close", { timeout: 90_000 }, () => {
+    it("nobody adjusts their own leave balance while someone else can; a sole manager still may (L1)", async () => {
+      const a = w.a;
+      await configure("a", "CL", 12);
+      const cl = await typeIdCached("a", "CL");
+      const before = await balance("a", "hr", "CL", year());
+      const mine = await balance("a", "sa", "CL", year());
+      // Organisation a has two people who may adjust balances (Super Admin and HR Manager).
+      for (const who of ["hr", "sa"] as const) {
+        expect((await as("a", who, `SELECT app_adjust_leave($1, $2, $3, 5, 'For me')`, [a.e[who], cl, year()])).error).toMatch(/own_balance/);
+      }
+      expect(await balance("a", "hr", "CL", year())).toBe(before);
+      // For each other, and for anyone else, it works as before.
+      await ok("a", "sa", `SELECT app_adjust_leave($1, $2, $3, 1, 'By the other manager')`, [a.e.hr, cl, year()]);
+      await ok("a", "hr", `SELECT app_adjust_leave($1, $2, $3, 1, 'For an employee')`, [a.e.emp2, cl, year()]);
+      expect(await balance("a", "hr", "CL", year())).toBe(before + 1);
+      // When the other manager's membership is suspended, the remaining one is the only person who can.
+      // (The HR Manager is suspended: an organisation must keep an active Super Admin.)
+      await raw.query(`UPDATE organization_members SET status = 'SUSPENDED' WHERE id = $1`, [a.member.hr]);
+      try {
+        await ok("a", "sa", `SELECT app_adjust_leave($1, $2, $3, 1, 'Sole manager')`, [a.e.sa, cl, year()]);
+      } finally {
+        await raw.query(`UPDATE organization_members SET status = 'ACTIVE' WHERE id = $1`, [a.member.hr]);
+      }
+      expect(await balance("a", "hr", "CL", year())).toBe(before + 1);
+      expect(await balance("a", "sa", "CL", year())).toBe(mine + 1);
+    });
+
+    it("the year close waits for an adjustment in progress and counts it (L2)", async () => {
+      const a = w.a;
+      await configure("a", "EL", 12, "MONTHLY", 5);
+      const el = await typeIdCached("a", "EL");
+      await ok("a", "sa", `SELECT app_adjust_leave($1, $2, 2025, 3, 'Opening balance')`, [a.e.nologin, el]);
+      // A second app connection adds 4 days to 2025 and holds its transaction open while the close runs.
+      const other = new Client({ connectionString: runtimeUrl, options: "-c TimeZone=UTC" });
+      await other.connect();
+      try {
+        await other.query("BEGIN");
+        await other.query(`SELECT set_config('app.mode', 'staff', true), set_config('app.session_token', $1, true)`, [await pgSessionToken(raw, a.user.sa, a.org)]);
+        await other.query(`SELECT app_adjust_leave($1, $2, 2025, 4, 'Late correction')`, [a.e.nologin, el]);
+        let closed = false;
+        const close = ok("a", "maintenance", `SELECT app_leave_housekeeping('2026-02-01'::date)`).then(() => { closed = true; });
+        await new Promise((r) => setTimeout(r, 1500));
+        expect(closed, "the close must wait for the open adjustment").toBe(false);
+        await other.query("COMMIT");
+        await close;
+      } finally {
+        await other.query("ROLLBACK").catch(() => undefined);
+        await other.end();
+      }
+      // All 7 days are closed: nothing is left behind in 2025, and the carry-over (at most 5) is of the true balance.
+      expect(await balance("a", "nologin", "EL", 2025)).toBe(0);
+      const rows = (await raw.query(`SELECT year, kind, days::float AS d FROM leave_ledger WHERE employee_id = $1 AND leave_type_id = $2 AND kind IN ('CARRY_OVER','EXPIRED') ORDER BY year`, [a.e.nologin, el])).rows;
+      expect(rows).toEqual([{ year: 2025, kind: "EXPIRED", d: -7 }, { year: 2026, kind: "CARRY_OVER", d: 5 }]);
+    });
+
+    it("the two functions are their earlier bodies plus only the marked blocks", async () => {
+      const body = (sql: string) => sql.match(/AS (\$[a-z_]*\$)([\s\S]*?)\1/)![2]!;
+      const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+      const source = (dir: string, start: string) => {
+        const sql = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", dir, "migration.sql"), "utf8");
+        return sql.slice(sql.lastIndexOf(start));
+      };
+      const liveOf = async (sig: string) => (await raw.query(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [sig])).rows[0].d as string;
+      const own = /[ \t]*-- BEGIN own-balance change[\s\S]*?-- END own-balance change[^\n]*\n/;
+      const adjustLive = await liveOf("app_adjust_leave(uuid, uuid, integer, numeric, text)");
+      expect(adjustLive).toMatch(own);
+      expect(norm(body(adjustLive.replace(own, "")))).toBe(norm(body(source("20261123000100_leave_functions", `CREATE FUNCTION "app_adjust_leave"(`))));
+      const lock = /[ \t]*-- BEGIN year-close lock change[\s\S]*?-- END year-close lock change[^\n]*\n/;
+      const closeLive = await liveOf("app_leave_housekeeping(date)");
+      expect(closeLive).toMatch(lock);
+      expect(norm(body(closeLive.replace(lock, () => "          v_bal := e.bal;\n")))).toBe(norm(body(source("20261123000300_leave_review_fixes", `CREATE OR REPLACE FUNCTION "app_leave_housekeeping"(`))));
     });
   });
 });
