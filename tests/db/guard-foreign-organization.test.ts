@@ -195,4 +195,28 @@ describe.skipIf(!enabled)("guard triggers and a foreign organisation (test datab
     expect(made.n).toBeGreaterThanOrEqual(13);
     expect(made.by_person).toBe(0);
   });
+
+  // Migration 20261207040000_own_organization_more_tables: the same check on five more tables whose SECURITY DEFINER
+  // guards read by the row's organisation (or, for applications, by no organisation at all).
+  it("rows for another organisation are refused the same way on the recruitment and invitation tables", async () => {
+    const b = w.b.org;
+    const probes: [string, string, unknown[]][] = [
+      ["interviews", `INSERT INTO interviews (organization_id, application_id) VALUES ($1, $2)`, [b, randomUUID()]],
+      ["interview_participants", `INSERT INTO interview_participants (organization_id, interview_id, interviewer_id) VALUES ($1, $2, $3)`, [b, randomUUID(), w.b.hr]],
+      ["hiring_decisions", `INSERT INTO hiring_decisions (organization_id, application_id) VALUES ($1, $2)`, [b, randomUUID()]],
+      ["applications", `INSERT INTO applications (organization_id, organization_candidate_id, job_id) VALUES ($1, $2, $3)`, [b, randomUUID(), randomUUID()]],
+      ["staff_invitations", `INSERT INTO staff_invitations (organization_id, email) VALUES ($1, $2)`, [b, `probe-${rnd()}@guard.example.test`]],
+    ];
+    for (const [table, sql, params] of probes) expect(await asHrA(sql, params), table).toBe("not_found");
+  });
+
+  it("the check is the first BEFORE trigger on every covered table, runs as the caller, and has a fixed search path", async () => {
+    for (const table of ["shifts", "employees", "interviews", "interview_participants", "hiring_decisions", "applications", "staff_invitations"]) {
+      const first = (await raw.query(`SELECT t.tgname, p.proname, p.prosecdef FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+        WHERE t.tgrelid = $1::regclass AND NOT t.tgisinternal AND (t.tgtype & 2) = 2 ORDER BY t.tgname LIMIT 1`, [table])).rows[0];
+      expect(first, table).toEqual({ tgname: `${table}_a_own_organization`, proname: "guard_own_organization", prosecdef: false });
+    }
+    const fn = (await raw.query(`SELECT proconfig, has_function_privilege('public', oid, 'EXECUTE') AS public_may FROM pg_proc WHERE proname = 'guard_own_organization'`)).rows[0];
+    expect(fn).toEqual({ proconfig: ["search_path=pg_catalog, public, pg_temp"], public_may: false });
+  });
 });
