@@ -11,6 +11,7 @@ import { getAuthContext } from "@/lib/auth/context";
 import type { AuthContext } from "@/lib/auth/context";
 import { ROLE_PERMISSIONS, type RoleKey } from "@/lib/auth/roles";
 import { createDb, type Db } from "@/lib/db";
+import { staffDb } from "@/lib/db-context";
 import { hashPassword } from "@/lib/security/password";
 import { hashToken } from "@/lib/security/tokens";
 import { acceptInvitation, acceptInvitationSignedIn, type AcceptDeps, lookupInvitation } from "@/lib/users/accept";
@@ -326,9 +327,19 @@ describe.skipIf(!enabled)("accepting invitations (test database)", () => {
 
     // End to end: a session with no organisation has no permissions; accepting moves it to the new organisation.
     const last = await w.invite(email);
+    // A disabled account is refused even with an open invitation and the right password.
+    await owner.user.update({ where: { id: user.id }, data: { status: "DISABLED" } });
+    expect((await signInRow(GOOD)).error).toMatch(/invalid_credentials/);
+    await owner.user.update({ where: { id: user.id }, data: { status: "ACTIVE" } });
     const me = await signIn(user.id, null);
     expect(me.organization).toBeNull();
     expect(me.permissions.size).toBe(0);
+    // Row-level security shows that session nothing of any company, not even its own invitation or the inviting organisation.
+    const mine = staffDb(db, me);
+    expect(await mine.staffInvitation.count()).toBe(0);
+    expect(await mine.organizationMember.count()).toBe(0);
+    expect(await mine.jobOpening.count()).toBe(0);
+    expect(await mine.auditLog.count()).toBe(0);
     await acceptInvitationSignedIn(signedInDeps(w), me, last.token);
     const after = await getAuthContext(db, tokens.get(me.sessionId), { now, timings, touch: false });
     expect(after.ok && after.ctx.organization?.id).toBe(w.org.id);
