@@ -96,7 +96,7 @@ async function EmployeeContent({ params, searchParams }: { params: Promise<{ emp
             <p className="text-[13px] text-fg-muted">No leave types are in use for this year.</p>
           </CardBody>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>
@@ -161,7 +161,7 @@ async function EmployeeContent({ params, searchParams }: { params: Promise<{ emp
             <p className="text-[13px] text-fg-muted">Nothing has been credited or taken in {year}.</p>
           </CardBody>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>

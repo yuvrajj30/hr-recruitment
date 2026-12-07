@@ -26,7 +26,7 @@ export function MonthStrip({ first, last, today, people, holidays, linkPeople = 
   for (let d = first; d <= last; d = addDays(d, 1)) days.push(d);
   const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="border-separate border-spacing-0 text-[11px]">
         <thead>
           <tr>

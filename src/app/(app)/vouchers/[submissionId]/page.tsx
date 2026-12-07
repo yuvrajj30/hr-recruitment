@@ -17,7 +17,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { formatRupees, paymentLines } from "@/lib/forms/voucher-rules";
 import { type VoucherDetail, voucherDetail } from "@/lib/forms/vouchers";
 import { RecruitmentError } from "@/lib/recruitment/errors";
-import { formatDateTime } from "@/lib/recruitment/labels";
+import { formatDateTime, formatDay } from "@/lib/recruitment/labels";
 
 export const metadata: Metadata = { title: "Voucher · HRMS" };
 
@@ -58,7 +58,7 @@ async function VoucherContent({ params }: { params: Promise<{ submissionId: stri
   return (
     <div className="space-y-6">
       <PageHeader title={`${v.number ?? "Voucher"} · ${v.amount ? formatRupees(v.amount) : "—"}`}
-        description={`${v.subjectLabel}${v.spentOn ? ` · ${signOff ? "" : "spent "}${v.spentOn}` : ""}${v.raisedBy ? ` · raised by ${v.raisedBy}` : ""}`}
+        description={`${v.subjectLabel}${v.spentOn ? ` · ${signOff ? "" : "spent "}${formatDay(v.spentOn)}` : ""}${v.raisedBy ? ` · raised by ${v.raisedBy}` : ""}`}
         actions={<Link href="/vouchers" className="text-[13px] font-medium text-accent hover:underline">Back to Vouchers</Link>} />
       <div className="flex flex-wrap items-center gap-2"><SubmissionBadge status={v.status} needsPayment={v.needsPayment} /></div>
       {v.signedOff && (

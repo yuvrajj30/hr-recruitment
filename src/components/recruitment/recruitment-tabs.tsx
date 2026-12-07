@@ -16,7 +16,7 @@ export function RecruitmentTabs({ tabs }: { tabs: RecruitmentTab[] }) {
   const isActive = (href: string) =>
     href === "/recruitment" ? pathname === "/recruitment" || pathname.startsWith("/recruitment/jobs") : pathname === href || pathname.startsWith(`${href}/`);
   return (
-    <nav aria-label="Recruitment sections" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
+    <nav aria-label="Recruitment sections" className="-mx-1 flex gap-1 relative overflow-x-auto border-b border-border px-1">
       {tabs.map((tab) => {
         const active = isActive(tab.href);
         return (

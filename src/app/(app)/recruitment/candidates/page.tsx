@@ -73,7 +73,7 @@ async function CandidatesContent({ searchParams }: { searchParams: Promise<Query
             description={search ? "Try a different name, email, phone number or skill." : "A candidate profile is created the first time someone applies."}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>

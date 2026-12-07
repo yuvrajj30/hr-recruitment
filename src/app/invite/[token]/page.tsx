@@ -22,7 +22,7 @@ import { invitationDelivery } from "@/lib/users/runtime";
 //   * Signed in as someone else: says so, and offers signing out.
 // An invalid, expired, used or revoked link gets one neutral message.
 
-export const metadata: Metadata = { title: "Accept invitation · HRMS", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Accept invitation · HRMS", robots: { index: false, follow: false }, referrer: "same-origin" };
 
 export default function InvitePage(props: PageProps<"/invite/[token]">) {
   return (

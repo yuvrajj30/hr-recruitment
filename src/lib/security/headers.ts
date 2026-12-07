@@ -50,12 +50,14 @@ export function securityHeaders(opts: { isDev: boolean; isProduction: boolean })
 }
 
 // What next.config.ts sends, by path. Later entries win for the same header: the candidate's screening form link
-// (/f/<token>, Form Builder step 4) and a staff invitation link (/invite/<token>) are never sent on as a Referer and
-// never cached, so the token stays out of other sites' logs and shared caches.
+// (/f/<token>, Form Builder step 4) and a staff invitation link (/invite/<token>) are never sent to another site as
+// a Referer and never cached, so the token stays out of other sites' logs and shared caches. The policy is
+// same-origin, not no-referrer: under no-referrer a browser posts a plain form (one sent before the page's script
+// has loaded) with "Origin: null", and the Server Action check then refuses it as forged (WP3 finding B1).
 export function routeHeaders(mode: Parameters<typeof securityHeaders>[0]): { source: string; headers: { key: string; value: string }[] }[] {
   return [
     { source: "/:path*", headers: securityHeaders(mode) },
-    { source: "/f/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
-    { source: "/invite/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }] },
+    { source: "/f/:path*", headers: [{ key: "Referrer-Policy", value: "same-origin" }, { key: "Cache-Control", value: "no-store" }] },
+    { source: "/invite/:path*", headers: [{ key: "Referrer-Policy", value: "same-origin" }, { key: "Cache-Control", value: "no-store" }] },
   ];
 }

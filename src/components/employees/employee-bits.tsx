@@ -30,7 +30,7 @@ const dash = (v: string | null) => v ?? "—";
 export function AssignmentHistory({ history, timezone, showChangedBy, showManager = true }: { history: EmployeeDetail["history"]; timezone: string; showChangedBy: boolean; showManager?: boolean }) {
   if (history.length === 0) return <p className="text-[13px] text-fg-muted">No history yet.</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-[640px] text-left text-[13px]">
         <thead className="border-b border-border text-xs text-fg-muted">
           <tr>

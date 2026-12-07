@@ -38,13 +38,13 @@ describe("security headers", () => {
     expect(csp["upgrade-insecure-requests"]).toBeUndefined();
   });
 
-  it("the form link and invitation link pages send no-referrer and no-store", () => {
+  it("the form link and invitation link pages keep the link from other sites (same-origin) and send no-store", () => {
     const routes = routeHeaders(PROD);
     expect(routes[0]!.source).toBe("/:path*");
     for (const source of ["/f/:path*", "/invite/:path*"]) {
       const f = routes.find((r) => r.source === source)!;
       expect(routes.indexOf(f)).toBeGreaterThan(0); // after the global entry, so it wins
-      expect(f.headers).toEqual(expect.arrayContaining([{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "no-store" }]));
+      expect(f.headers).toEqual(expect.arrayContaining([{ key: "Referrer-Policy", value: "same-origin" }, { key: "Cache-Control", value: "no-store" }]));
     }
   });
 });

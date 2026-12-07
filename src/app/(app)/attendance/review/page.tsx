@@ -150,7 +150,7 @@ async function ReviewContent({ searchParams }: { searchParams: Promise<Query> })
         {view.rows.length === 0 ? (
           <EmptyState icon={ClipboardList} title="Nothing on this day" description="No shifts are planned and nobody clocked in." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>

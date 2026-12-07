@@ -114,7 +114,7 @@ async function RotaContent({ searchParams }: { searchParams: Promise<Query> }) {
         {rows.length === 0 ? (
           <EmptyState icon={CalendarDays} title="No shifts this week" description="Planned shifts appear here." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[960px] table-fixed text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>

@@ -66,9 +66,9 @@ describe("payment history (final review)", () => {
       { kind: "PAID", paidOn: "2026-11-29", reference: "UPI 1", note: null },
     ]);
     expect(lines).toEqual([
-      { current: true, text: "Paid on 2026-11-30, reference UPI 3. Correction: “Second fix”" },
-      { current: false, text: "Earlier record: paid on 2026-11-30, reference UPI 2. Correction: “First fix”" },
-      { current: false, text: "Earlier record: paid on 2026-11-29, reference UPI 1. First payment record." },
+      { current: true, text: "Paid on 30 Nov 2026, reference UPI 3. Correction: “Second fix”" },
+      { current: false, text: "Earlier record: paid on 30 Nov 2026, reference UPI 2. Correction: “First fix”" },
+      { current: false, text: "Earlier record: paid on 29 Nov 2026, reference UPI 1. First payment record." },
     ]);
   });
 });

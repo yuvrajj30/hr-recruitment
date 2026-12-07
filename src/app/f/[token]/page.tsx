@@ -16,7 +16,7 @@ import { getClientIp } from "@/lib/security/client-ip";
 // one form only. The page names the company and the job, links the privacy notice, and shows nothing else about either.
 // Headers for /f/* (next.config.ts): no Referer, no caching.
 
-export const metadata: Metadata = { title: "Screening form", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Screening form", robots: { index: false, follow: false }, referrer: "same-origin" };
 
 export default function FormLinkPage(props: PageProps<"/f/[token]">) {
   return (
