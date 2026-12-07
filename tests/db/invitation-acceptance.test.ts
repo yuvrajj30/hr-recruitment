@@ -72,7 +72,7 @@ describe.skipIf(!enabled)("accepting invitations (test database)", () => {
     });
     const entries: AuditEntry[] = [];
     const writeAudit = async (_db: unknown, e: AuditEntry) => void entries.push(e);
-    const userDeps: UserDeps = { db, now, writeAudit, client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://hr.example.test" };
+    const userDeps: UserDeps = { db, now, writeAudit, client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://hr.example.test", delivery: { mode: "test-links" } };
     // A fresh documentation address (2001:db8::/32) per world: the sign-in limit also counts failures per address
     // (20 in 15 minutes), so a shared address would carry this file's deliberate wrong passwords into the next run.
     const ip = `2001:db8:${rnd().slice(0, 4)}:${rnd().slice(0, 4)}::${rnd().slice(0, 4)}`;
@@ -82,7 +82,7 @@ describe.skipIf(!enabled)("accepting invitations (test database)", () => {
     const hr = await giveSession(owner, ctx(hrUser, "HR_MANAGER", hrMember.id));
     const invite = async (email: string, key: RoleKey = "EMPLOYEE", by = sa) => {
       const r = await createInvitation(userDeps, by, { email, name: "Invited Person", role: key });
-      return { ...r, token: r.link.split("/invite/")[1]! };
+      return { ...r, token: r.testLink!.split("/invite/")[1]! };
     };
     return { org, admin, hrUser, hrMember, sa, hr, userDeps, acceptDeps, entries, invite };
   }
@@ -379,7 +379,9 @@ describe.skipIf(!enabled)("accepting invitations (test database)", () => {
     ].join("\n");
     const hardening = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", "20261116010000_security_hardening", "migration.sql"), "utf8");
     const fn = hardening.slice(hardening.indexOf(`CREATE FUNCTION "app_accept_invitation"(`));
-    expect(norm(body(live.replace(block, original)))).toBe(norm(body(fn)));
+    // Later additions on top (20261207070000_invitation_email_ownership) have their own test; they are set aside here.
+    const later = /[ \t]*-- BEGIN email-ownership change[\s\S]*?-- END email-ownership change[^\n]*\n/g;
+    expect(norm(body(live.replace(later, "").replace(block, original)))).toBe(norm(body(fn)));
   });
 
   it("allows at most 5 links per email per organisation in 24 hours, counting links the sender cannot see", async () => {

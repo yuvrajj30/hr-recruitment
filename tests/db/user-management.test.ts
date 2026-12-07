@@ -77,7 +77,7 @@ describe.skipIf(!enabled)("user and role management (test database)", () => {
       memberId, expiresAt: now, absoluteExpiresAt: now, roleKeys: [key], permissions: new Set(ROLE_PERMISSIONS[key]),
     });
     const entries: AuditEntry[] = [];
-    const deps: UserDeps = { db, now, writeAudit: async (_db, e) => void entries.push(e), client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://hr.example.test" };
+    const deps: UserDeps = { db, now, writeAudit: async (_db, e) => void entries.push(e), client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://hr.example.test", delivery: { mode: "test-links" } };
     return {
       org, m, deps, entries,
       users: { own, sa2, hr, emp1, emp2 },
@@ -121,8 +121,8 @@ describe.skipIf(!enabled)("user and role management (test database)", () => {
   it("creates one-time invitation links, storing only a hash, and replaces an open one for the same person", async () => {
     const w = await world();
     const first = await createInvitation(w.deps, w.sa, { email: " New.Person@Example.test ", name: "New Person", role: "HR_MANAGER" });
-    const token = first.link.split("/invite/")[1]!;
-    expect(first.link).toMatch(/^https:\/\/hr\.example\.test\/invite\/[A-Za-z0-9_-]{43}$/);
+    const token = first.testLink!.split("/invite/")[1]!;
+    expect(first.testLink!).toMatch(/^https:\/\/hr\.example\.test\/invite\/[A-Za-z0-9_-]{43}$/);
     expect(first.expiresAt).toEqual(new Date(now.getTime() + 7 * 24 * 3600_000));
     const row = await owner.staffInvitation.findUniqueOrThrow({ where: { id: first.id } });
     expect(row).toMatchObject({ email: "new.person@example.test", roleKey: "HR_MANAGER", tokenHash: hashToken(token), invitedById: w.users.own.id });
@@ -132,7 +132,7 @@ describe.skipIf(!enabled)("user and role management (test database)", () => {
 
     const second = await createInvitation(w.deps, w.sa, { email: "new.person@example.test", name: "New Person", role: "EMPLOYEE" });
     expect((await owner.staffInvitation.findUniqueOrThrow({ where: { id: first.id } })).revokedAt).toEqual(now);
-    expect(second.link).not.toBe(first.link);
+    expect(second.testLink).not.toBe(first.testLink!);
     await expect(createInvitation(w.deps, w.sa, { email: w.users.emp1.email, name: "Esha", role: "EMPLOYEE" })).rejects.toMatchObject({ code: "invalid" });
   });
 
@@ -160,7 +160,7 @@ describe.skipIf(!enabled)("user and role management (test database)", () => {
     const w = await world();
     const inv = await createInvitation(w.deps, w.sa, { email: `resend-${rnd()}@example.test`, name: "Resend Me", role: "EMPLOYEE" });
     const again = await resendInvitation(w.deps, w.sa, inv.id);
-    expect(again.link).not.toBe(inv.link);
+    expect(again.testLink).not.toBe(inv.testLink);
     expect((await owner.staffInvitation.findUniqueOrThrow({ where: { id: inv.id } })).revokedAt).not.toBeNull();
     await revokeInvitation(w.deps, w.sa, again.id);
     await expect(revokeInvitation(w.deps, w.sa, again.id)).rejects.toMatchObject({ code: "conflict" });

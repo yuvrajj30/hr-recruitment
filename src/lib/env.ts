@@ -8,6 +8,9 @@ const postgresUrl = z
   .string()
   .regex(/^postgres(ql)?:\/\/\S+$/, "must be a postgresql:// address");
 
+// A plain address, or a name followed by an address in angle brackets; one line.
+const EMAIL_FROM_SHAPE = /^(?:[^<>@\r\n]{1,100} <[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)$/;
+
 const usernameOf = (url: string) => decodeURIComponent(new URL(url).username);
 
 const schema = z
@@ -52,6 +55,20 @@ const schema = z
     // Retention for rows used only for rate limiting and housekeeping.
     LOGIN_ATTEMPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(90).default(14),
     SESSION_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+
+    // Email. Invitation links are emailed to the invited address; with no service set up ("none") invitations are
+    // switched off. SMTP is offered by every mail provider.
+    EMAIL_PROVIDER: z.enum(["none", "smtp"]).default("none"),
+    EMAIL_FROM: z.string().trim().max(254).optional(),
+    SMTP_HOST: z.string().trim().min(1).max(253).optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    // "true" = TLS from the first byte (port 465). Otherwise the connection must upgrade (STARTTLS) before sending.
+    SMTP_SECURE: z.enum(["true", "false"]).optional(),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASSWORD: z.string().min(1).optional(),
+    // TEST ONLY: show the invitation link to the person who made it instead of emailing it. Accepted only against a
+    // database whose name ends in "_test", never in production, and never together with an email service.
+    INVITATION_TEST_LINKS: z.enum(["on", "off"]).default("off"),
   })
   .superRefine((env, ctx) => {
     if (env.SESSION_ABSOLUTE_HOURS * 60 < env.SESSION_IDLE_MINUTES) {
@@ -88,6 +105,28 @@ const schema = z
         path: ["MIGRATION_DATABASE_URL"],
         message: `must use the owner account "${env.DB_OWNER_ROLE}"`,
       });
+    }
+    if (env.EMAIL_PROVIDER === "smtp") {
+      if (!env.SMTP_HOST) ctx.addIssue({ code: "custom", path: ["SMTP_HOST"], message: "is required when EMAIL_PROVIDER is smtp" });
+      // A plain address, or a name followed by an address in angle brackets; one line.
+      if (!env.EMAIL_FROM || !EMAIL_FROM_SHAPE.test(env.EMAIL_FROM)) {
+        ctx.addIssue({ code: "custom", path: ["EMAIL_FROM"], message: 'is required when EMAIL_PROVIDER is smtp: an address, or "Name <address>"' });
+      }
+      if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASSWORD)) {
+        ctx.addIssue({ code: "custom", path: ["SMTP_PASSWORD"], message: "SMTP_USER and SMTP_PASSWORD must be given together" });
+      }
+    }
+    if (env.INVITATION_TEST_LINKS === "on") {
+      const database = decodeURIComponent(new URL(env.DATABASE_URL).pathname).replace(/^\//, "");
+      if (!database.endsWith("_test")) {
+        ctx.addIssue({ code: "custom", path: ["INVITATION_TEST_LINKS"], message: 'is for testing only: the database name must end in "_test"' });
+      }
+      if (env.NODE_ENV === "production") {
+        ctx.addIssue({ code: "custom", path: ["INVITATION_TEST_LINKS"], message: "is for testing only: never in production" });
+      }
+      if (env.EMAIL_PROVIDER !== "none") {
+        ctx.addIssue({ code: "custom", path: ["INVITATION_TEST_LINKS"], message: "cannot be on while an email service is set up: with a service, links are emailed" });
+      }
     }
     if (env.NODE_ENV === "production" && !env.APP_ORIGIN.startsWith("https://")) {
       ctx.addIssue({

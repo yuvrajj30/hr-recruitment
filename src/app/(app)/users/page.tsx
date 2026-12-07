@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { NoAccess } from "@/components/recruitment/job-bits";
+import { Alert } from "@/components/ui/alert";
 import { InvitationButtons, InviteForm, InviteSettingForm, MemberControls } from "@/components/users/user-controls";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +15,9 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 import { formatDate, formatDateTime } from "@/lib/recruitment/labels";
+import { INVITATIONS_OFF } from "@/lib/users/invitation-delivery";
 import { getInviteSettings, listInvitations, listPeople } from "@/lib/users/members";
+import { invitationDelivery } from "@/lib/users/runtime";
 import { canInvite, canSetStatus, invitableRoles, roleChoices } from "@/lib/users/rules";
 
 export const metadata: Metadata = { title: "Users and roles · HRMS" };
@@ -49,6 +52,7 @@ async function UsersContent() {
     getInviteSettings(rt.db, auth),
     getOrganizationSettings(rt.db, auth),
   ]);
+  const inviteMode = invitationDelivery().mode;
   const actor = { userId: auth.user.id, permissions: auth.permissions };
   const roles = invitableRoles(auth.permissions, settings.hrCanInviteEmployees);
   const isSuperAdmin = auth.permissions.has("user:manage_super_admin");
@@ -73,14 +77,17 @@ async function UsersContent() {
         <CardHeader>
           <div>
             <CardTitle>Invite someone</CardTitle>
-            <CardDescription>They get a one-time link to set their own password. There is no public sign-up.</CardDescription>
+            <CardDescription>They are emailed a one-time link to set their own password. Only someone who can open that mailbox can accept. There is no public sign-up.</CardDescription>
           </div>
           <MailPlus className="size-5 text-fg-subtle" aria-hidden />
         </CardHeader>
         <CardBody>
-          {roles.length > 0 ? (
-            <InviteForm roles={roles} />
+          {roles.length === 0 ? null : inviteMode === "off" ? (
+            <Alert tone="warning">{INVITATIONS_OFF}</Alert>
           ) : (
+            <InviteForm roles={roles} mode={inviteMode} />
+          )}
+          {roles.length > 0 ? null : (
             <p className="text-[13px] text-fg-muted">{hrInvitesBlocked ? "A Super Admin has turned off invitations by HR Managers." : "Your role cannot invite people."}</p>
           )}
         </CardBody>
@@ -181,10 +188,11 @@ async function UsersContent() {
                     <td className="px-3 py-3 text-fg-muted">
                       {formatDate(i.createdAt, timezone)}
                       {i.invitedByName && ` by ${i.invitedByName}`}
+                      <span className="mt-0.5 block text-xs text-fg-subtle">{i.delivery === "EMAIL" ? "Emailed to the address" : "Link handed over, not emailed"}</span>
                     </td>
                     <td className="px-5 py-3">
                       {(i.state === "pending" || i.state === "expired") && canInvite(auth.permissions, i.role, true).ok ? (
-                        <InvitationButtons invitationId={i.id} canResend={canInvite(auth.permissions, i.role, settings.hrCanInviteEmployees).ok} />
+                        <InvitationButtons invitationId={i.id} canResend={inviteMode !== "off" && canInvite(auth.permissions, i.role, settings.hrCanInviteEmployees).ok} mode={inviteMode} />
                       ) : (
                         <span className="block text-right text-xs text-fg-subtle">—</span>
                       )}

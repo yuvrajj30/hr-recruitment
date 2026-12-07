@@ -35,6 +35,39 @@ describe("environment settings", () => {
   it("rejects absolute timeout shorter than idle timeout", () => {
     expect(() => parseEnv({ ...base, SESSION_IDLE_MINUTES: "180", SESSION_ABSOLUTE_HOURS: "1" })).toThrow(/absolute/);
   });
+  it("has no email service and no test links unless they are set", () => {
+    const env = parseEnv(base);
+    expect(env.EMAIL_PROVIDER).toBe("none");
+    expect(env.INVITATION_TEST_LINKS).toBe("off");
+  });
+  it("needs a host and a sender address for SMTP, and a user only together with its password", () => {
+    const smtp = { ...base, EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.test", EMAIL_FROM: "CafeOS <no-reply@example.test>" };
+    expect(parseEnv(smtp)).toMatchObject({ EMAIL_PROVIDER: "smtp", SMTP_PORT: 587 });
+    expect(parseEnv({ ...smtp, EMAIL_FROM: "no-reply@example.test", SMTP_USER: "u", SMTP_PASSWORD: "p", SMTP_PORT: "465", SMTP_SECURE: "true" }).SMTP_PORT).toBe(465);
+    expect(() => parseEnv({ ...smtp, SMTP_HOST: undefined })).toThrow(/SMTP_HOST/);
+    expect(() => parseEnv({ ...smtp, EMAIL_FROM: undefined })).toThrow(/EMAIL_FROM/);
+    expect(() => parseEnv({ ...smtp, EMAIL_FROM: "not an address" })).toThrow(/EMAIL_FROM/);
+    expect(() => parseEnv({ ...smtp, EMAIL_FROM: "A <a@example.test>\r\nBcc: b@example.test" })).toThrow(/EMAIL_FROM/);
+    expect(() => parseEnv({ ...smtp, SMTP_USER: "u" })).toThrow(/SMTP_PASSWORD/);
+    expect(() => parseEnv({ ...base, EMAIL_PROVIDER: "sendmail" })).toThrow(/EMAIL_PROVIDER/);
+    try {
+      parseEnv({ ...smtp, SMTP_USER: "u", SMTP_PASSWORD: "hunter2-secret", EMAIL_FROM: "bad" });
+      throw new Error("should have thrown");
+    } catch (e: any) {
+      expect(e.message).not.toContain("hunter2-secret");
+    }
+  });
+  it("allows test invitation links only against a test database, never in production or beside an email service", () => {
+    const testDb = { ...base, DATABASE_URL: "postgresql://hr_runtime:pw@localhost:5432/hr_recruitment_test", MIGRATION_DATABASE_URL: undefined, INVITATION_TEST_LINKS: "on" };
+    expect(parseEnv(testDb).INVITATION_TEST_LINKS).toBe("on");
+    // The real database, and names that only look similar.
+    for (const name of ["hr_recruitment", "hr_recruitment_test_copy", "test", "hr_recruitment_testing", "hr_recruitment_TEST"]) {
+      expect(() => parseEnv({ ...testDb, DATABASE_URL: `postgresql://hr_runtime:pw@localhost:5432/${name}` }), name).toThrow(/INVITATION_TEST_LINKS.*testing only/);
+    }
+    expect(() => parseEnv({ ...testDb, NODE_ENV: "production", APP_ORIGIN: "https://hr.example.com" })).toThrow(/never in production/);
+    expect(() => parseEnv({ ...testDb, EMAIL_PROVIDER: "smtp", SMTP_HOST: "smtp.example.test", EMAIL_FROM: "a@example.test" })).toThrow(/INVITATION_TEST_LINKS/);
+    expect(() => parseEnv({ ...testDb, INVITATION_TEST_LINKS: "yes" })).toThrow(/INVITATION_TEST_LINKS/);
+  });
   it("requires https in production and limits proxy hops", () => {
     expect(() => parseEnv({ ...base, NODE_ENV: "production" })).toThrow(/https/);
     expect(parseEnv({ ...base, NODE_ENV: "production", APP_ORIGIN: "https://hr.example.com" }).NODE_ENV).toBe("production");

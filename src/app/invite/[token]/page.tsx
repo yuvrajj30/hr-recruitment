@@ -4,14 +4,18 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { acceptInvitationAction, joinInvitationAction } from "@/app/invite/actions";
 import { AcceptInvitationForm, JoinInvitationForm, SignOutToContinue } from "@/components/users/accept-invitation-form";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { lookupInvitation, LINK_NOT_VALID } from "@/lib/users/accept";
+import { roleArticle } from "@/lib/users/invitation-email";
+import { invitationDelivery } from "@/lib/users/runtime";
 
-// The page an invitation link opens. Holding the link is what proves the email.
+// The page an invitation link opens. The link is emailed to the invited address and shown to nobody else, so holding
+// it is what proves the email (on the test site, where links are handed over instead, the page says so).
 //   * Not signed in: two paths, shown to everyone alike. "Sign in to accept" for someone who already has an account,
 //     "Create your account" for someone new. The page is never told (and never says) whether the email has an account.
 //   * Signed in as the invited email: one "Join" button. No password is taken here.
@@ -59,9 +63,12 @@ async function Invitation({ params }: { params: Promise<{ token: string }> }) {
         </span>
         <h1 className="mt-4 text-xl font-semibold tracking-tight">Join {view.organizationName}</h1>
         <p className="mt-1 text-sm text-fg-muted">
-          {view.email} has been invited as {/^[AEIOU]/.test(ROLE_LABELS[view.role]) ? "an" : "a"} {ROLE_LABELS[view.role]}.
+          {view.email} has been invited as {roleArticle(ROLE_LABELS[view.role])} {ROLE_LABELS[view.role]}.
         </p>
       </div>
+      {invitationDelivery().mode === "test-links" && (
+        <Alert tone="warning">TEST ONLY: on this test site invitation links are handed over, not emailed, so accepting one does not prove the email address.</Alert>
+      )}
       {me && me.user.email.toLowerCase() === view.email ? (
         <div className={card}>
           <p className="text-sm text-fg-muted">You are signed in as {me.user.email}. Your password stays the same.</p>
