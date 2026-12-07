@@ -28,6 +28,8 @@ const DEFINER_FUNCTIONS: Record<string, boolean> = {
   app_remove_candidate: true,
   // invitation hardening (20261206010000_invitation_sign_in_to_join): a signed-in person accepts as themselves; the daily link limit
   app_accept_invitation_as_me: true, guard_invitation_daily_limit: false,
+  // last sign-in per organisation (20261207080000_member_last_sign_in): a trigger on sessions, called by nobody
+  record_member_sign_in: false,
   // shared public-application limit and the retention job (20261120000000_shared_limits_and_retention)
   app_my_employee_id: true, // employee self-service (20261121000000_employee_management)
   app_public_apply_allowed: true,

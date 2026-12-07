@@ -133,7 +133,7 @@ async function UsersContent() {
                       <td className="px-3 py-3">
                         {p.accountDisabled ? <Badge tone="danger">Account disabled</Badge> : p.status === "ACTIVE" ? <Badge tone="success">Active</Badge> : <Badge>Deactivated</Badge>}
                       </td>
-                      <td className="px-3 py-3 text-fg-muted">{p.lastLoginAt ? formatDateTime(p.lastLoginAt, timezone) : "Never"}</td>
+                      <td className="px-3 py-3 text-fg-muted">{p.lastSignInAt ? formatDateTime(p.lastSignInAt, timezone) : "None recorded"}</td>
                       <td className="px-5 py-3">
                         <MemberControls
                           memberId={p.memberId}

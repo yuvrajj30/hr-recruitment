@@ -458,9 +458,10 @@ One more observation, not a fault in the application: the test site in a hidden 
 loading its scripts, so the first forms of this pass were posted as plain forms. They worked (job, task, employee,
 shift, department). That is how B1 and B2 were found; both were then confirmed with the script loaded.
 
-### After the pass: B1, B3, B4 and B5 fixed on the test site (7 Dec)
+### After the pass: B1, B3, B4, B5 and B6 fixed on the test site (7 Dec)
 
-No migration and no database change. Each fix was checked again in the browser on the test site.
+B1 to B5 needed no migration and no database change; B6 has one migration (below). Each fix was checked again in
+the browser on the test site.
 
 | # | State | What changed | Checked |
 | --- | --- | --- | --- |
@@ -469,7 +470,7 @@ No migration and no database change. Each fix was checked again in the browser o
 | B3 | **Fixed** | Tables already had their own sideways scroll; the page still grew because hidden screen-reader labels inside them escaped the scroll area. Every such scroll area is now their anchor (19 places). The job page's buttons may now wrap | At 375 px, Users, Employees, the pipeline board and the job page are all exactly 375 px wide |
 | B4 | **Fixed** | Date answers and a voucher's "spent on" and "paid on" dates read "7 Dec 2026" (`formatDay`) | Voucher list and voucher page show no date in the typed form |
 | B5 | **Fixed** | The clock card says "Planned shift" only when the shift has started or is today's; otherwise "Next shift" | Clocked in on a day with no shift: "Next shift: 9 Dec 2026" |
-| B6 | **Open** | Owner's decision | - |
+| B6 | **Fixed on the TEST database** | Owner's decision: record it per organisation. See "B6 fixed" below | Users page on the test site; four database tests |
 
 Tests: two new unit tests for the date wording, the headers test and the payment-line test updated. Full suite 986,
 all passing; types and lint clean.
@@ -477,6 +478,28 @@ all passing; types and lint clean.
 Not covered: a real slow phone (the early post was made by submitting the form without its script); other
 browsers; B2 on a production build. The re-check added one more test account,
 `wp3.recheck.20261207@example.test` (Employee, Rehearsal Org).
+
+### B6 fixed (7 Dec, migration `20261207080000_member_last_sign_in`, TEST database only)
+
+- Each membership now has its own last sign-in (`organization_members.last_sign_in_at`). The Users page shows
+  only that and no longer reads the account-wide time. "My details" still shows a person their own.
+- The database writes it itself, from a trigger on sessions: when a session starts in an organisation (sign-in,
+  accepting an invitation as a new account) and when one is moved to an organisation (accepting while signed in,
+  switching organisation). The sign-in functions were not changed.
+- The application's account cannot write it, even as a Super Admin (a guard trigger refuses).
+- People who already exist: someone with exactly one membership gets the account's time copied over. Someone
+  with several starts empty, because the old time cannot be assigned to one organisation; the page says
+  "None recorded" until their next sign-in.
+
+Checked: four database tests (sign-in recorded for the organisation it starts in and no other; a switch is
+recorded in the new organisation only; each organisation's admin sees only its own; the application's account is
+refused). They failed before the migration. An independent review found nothing Critical or Important.
+
+Not covered by a test: the two invitation-acceptance paths (they use the same trigger; checked by reading), the
+copy for existing people, and a rare clash the review noted: suspending someone at the same moment they switch
+into that organisation can make the database cancel one of the two actions, which is then simply tried again.
+
+Test database: 79 migrations; pending for release: 22.
 
 ### Not covered by WP3
 
