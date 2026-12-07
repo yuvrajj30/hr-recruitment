@@ -235,17 +235,50 @@ downloads were read by the main session.
 **Result: no Critical finding. 5 Important, 23 Minor.** No page, route or action was found without a session check and
 a permission-key check; no check by role name; no bare database client with outside input beyond the auth layer and
 the two documented invitation functions. Four of the five Important findings concern backups and settings on the new
-server (WP4, WP8), not today's code paths. The fifth is a rule decision about invitations.
+server (WP4, WP8), not today's code paths. The fifth, about invitations (W1), was fixed the same day: see "W1 fixed" below.
 
 ### Important
 
 | Id | Finding | Where | Next step |
 |---|---|---|---|
-| W1 | **An inviter can find out whether any email address has an account, and can create an account for an address they do not control.** The invitation link is shown to the inviter, not emailed. Opening it and submitting the new-account form answers "An account with this email address already exists" when it does; when it does not, the account is created with the password the link holder typed. Limits: 5 links per email per organisation per day, 8 attempts per link. | `src/lib/users/accept.ts` 76, 84; `src/lib/users/members.ts` 181; `src/app/invite/actions.ts` 36 | Owner decision. Options: send the link by email to the invited address (needs an email service); or accept it as the cost of having no email, and record that. A neutral answer alone does not close it while the inviter holds the link |
+| W1 | **An inviter can find out whether any email address has an account, and can create an account for an address they do not control.** The invitation link is shown to the inviter, not emailed. Opening it and submitting the new-account form answers "An account with this email address already exists" when it does; when it does not, the account is created with the password the link holder typed. Limits: 5 links per email per organisation per day, 8 attempts per link. | `src/lib/users/accept.ts` 76, 84; `src/lib/users/members.ts` 181; `src/app/invite/actions.ts` 36 | **Fixed on the TEST database, 7 Dec** (`20261207070000_invitation_email_ownership`, PR #28): the link is emailed to the invited address and never shown to the inviter. Not released |
 | S1 | **Backups are not encrypted and are written with default file permissions.** A dump holds every organisation's candidate data and the password hashes. On Windows the user profile protects it; on Linux the defaults leave it readable by other accounts on the server. | `scripts/ops/db-backup.cjs` 35-36, 45, 55; `scripts/ops/storage-backup.cjs` 35, 76-78 | WP4/WP8: owner-only folder and files; encrypt before a copy leaves the server |
 | S2 | **Backups are kept only on the machine that holds the database.** Losing the server loses both. | `scripts/ops/backup-daily.cjs`; `db-backup.cjs` 35 | WP4/WP8: an encrypted copy elsewhere, covered by the same 30-day expiry |
 | S3 | **The backup folder setting is read four different ways.** The two backup scripts load it from settings files; expiry and the status check read only the process environment. Set in a file, backups go to one folder while expiry and status look at the default one: old backups are then never deleted (the 30-day promise) and status reports stale. | `scripts/backup-expiry.ts` 41; `scripts/ops/backup-status.cjs` 10; `db-backup.cjs` 25, 35; `storage-backup.cjs` 27, 34 | WP8: one shared way to find the folder; set it in the service definition |
 | S4 | **The retention job can look at a different file folder than the app.** It reads only `.env` and `.env.maintenance`; the app also reads `.env.production` and `.env.local`. With the storage folder set in one of those and an old copy of the default folder still present, the job deletes nothing real and still records the files as removed. | `scripts/privacy-retention.ts` 24-32; `src/lib/recruitment/storage.ts` 65-67, 86-93; `src/lib/recruitment/retention.ts` 81-95 | WP8: require the storage folder explicitly for the job and fail when it is not set |
+
+### W1 fixed (7 Dec, PR #28, merged into main at `086b105`)
+
+Owner decision: send the link by email. What changed:
+
+- The one-time, seven-day link is emailed to the invited address and returned to nobody. The inviter sees only a
+  confirmation, so they can no longer open the link to probe for an account or create one for someone else.
+- A new account can only be made from that link. An existing account must sign in, and its email must match.
+- `users.email_verified_at` records the proof. Only the two acceptance functions set it, and only for an emailed
+  invitation. Accounts that existed before have never proved their address and stay empty.
+- With no email service (`EMAIL_PROVIDER=none`, the default) invitations are switched off.
+- A link shown on screen (`INVITATION_TEST_LINKS=on`) is for testing only: settings validation allows it only on a
+  database named `*_test`, and the database refuses an open one anywhere else.
+- Limits are unchanged: 5 links per address per organisation per day, 8 attempts per link, one neutral answer for
+  expired, revoked, used and unknown links.
+
+Checked: 15 database tests that failed before the migration, plus tests of the email text, the settings and the
+mail sender (it refuses an unencrypted connection). A real invitation was emailed through the organisation's own
+mail service on the test site and accepted; the test database recorded it as emailed and the address as proven.
+
+For the release (WP7, WP8):
+
+- The migration **closes every invitation that is still open**, because those links were handed over by their
+  maker. They must be sent again by email.
+- The mail settings (`EMAIL_PROVIDER`, `EMAIL_FROM`, `SMTP_*`) must be in the server's environment file first, or
+  nobody can be invited.
+- The mail password is a secret on the server like the database passwords: owner-only file, never in the repository.
+
+Not covered: the database's refusal of handed-over links outside a test database cannot be run on a test database
+(it depends on the database's own name); the test checks the rule's text. One full test run in four had a single
+unexplained failure (a role-change test waited 101 seconds); it was not reproduced.
+
+Test database: 78 migrations; pending for release: 21. Full suite: 984.
 
 ### Minor
 
