@@ -120,7 +120,7 @@ export type Column<T> = { label: string; cell: (row: T) => ReactNode; numeric?: 
 
 export function ReportTable<T>({ rows, columns, rowKey, minWidth = 640 }: { rows: T[]; columns: Column<T>[]; rowKey: (row: T) => string; minWidth?: number }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full text-left text-[13px]" style={{ minWidth }}>
         <thead className="border-b border-border text-xs text-fg-muted">
           <tr>

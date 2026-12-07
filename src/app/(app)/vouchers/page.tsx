@@ -15,6 +15,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { formatRupees } from "@/lib/forms/voucher-rules";
 import { type VoucherListItem, voucherQueue } from "@/lib/forms/vouchers";
+import { formatDay } from "@/lib/recruitment/labels";
 
 export const metadata: Metadata = { title: "Vouchers · HRMS" };
 
@@ -71,7 +72,7 @@ function Section({ title, description, items, empty }: { title: string; descript
               <Link href={`/vouchers/${v.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-surface-muted">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-fg">{v.number} · {v.amount ? formatRupees(v.amount) : "—"}</p>
-                  <p className="mt-0.5 text-xs text-fg-muted">{v.requester}{v.spentOn ? ` · spent ${v.spentOn}` : ""}{v.revision > 1 ? ` · revision ${v.revision}` : ""}</p>
+                  <p className="mt-0.5 text-xs text-fg-muted">{v.requester}{v.spentOn ? ` · spent ${formatDay(v.spentOn)}` : ""}{v.revision > 1 ? ` · revision ${v.revision}` : ""}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {v.needsAnotherApprover && <Badge tone="warning">Needs another approver</Badge>}

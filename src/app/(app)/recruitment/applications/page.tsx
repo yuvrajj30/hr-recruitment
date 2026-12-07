@@ -186,7 +186,7 @@ async function ApplicationsContent({ searchParams }: { searchParams: Promise<Que
             }
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>

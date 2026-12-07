@@ -111,7 +111,7 @@ async function EmployeesContent({ searchParams }: { searchParams: Promise<Query>
             description={filtered ? "Try a different search or filter." : canManage ? "Add your first employee to get started." : "Employees appear here once HR adds them."}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>

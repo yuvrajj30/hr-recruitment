@@ -23,6 +23,14 @@ export function formatDate(value: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-IN", { timeZone, day: "numeric", month: "short", year: "numeric" }).format(value);
 }
 
+// A calendar day stored as text ("2026-12-31", not a moment): the same day for everyone, "31 Dec 2026".
+// Anything that is not such a day is returned unchanged.
+export function formatDay(day: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? day : formatDate(d, "UTC");
+}
+
 export function formatDateTime(value: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-IN", { timeZone, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(value);
 }

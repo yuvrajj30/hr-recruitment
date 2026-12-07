@@ -144,7 +144,7 @@ async function JobContent({ params, searchParams }: { params: Promise<{ jobId: s
                 <CardDescription>{canSeeApplications ? `${visibleCount} application${visibleCount === 1 ? "" : "s"}.` : "Your role does not include viewing applications."}</CardDescription>
               </div>
               {canSeeApplications && (
-                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                <div className="flex min-w-0 flex-wrap justify-end gap-2">
                   {auth.permissions.has("application:create") && job.status === "PUBLISHED" && (
                     <Button variant="secondary" size="sm" asChild>
                       <Link href={`/recruitment/applications/new?job=${job.id}`}>Add application</Link>

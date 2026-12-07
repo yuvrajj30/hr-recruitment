@@ -70,7 +70,7 @@ export function PipelineBoard({ columns, timeZone, canMove, limit }: { columns: 
         {busy ? "Moving the application…" : ""}
       </p>
 
-      <div className="-mx-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+      <div className="-mx-4 relative overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
         <ol className={cn("flex min-w-max gap-3", busy && "opacity-70")} aria-label="Pipeline stages">
           {columns.map((column) => (
             <li

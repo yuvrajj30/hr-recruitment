@@ -371,7 +371,8 @@ checked, because that means looking at the real server.
 
 Run on the test site (`npm run dev:testdb`, `http://localhost:3001`, test database only, 78 migrations, code equal to
 `main` at `882b68b`), in the organisation "Rehearsal Org", as Super Admin, HR Manager and Employee, signed out, and
-from a second organisation ("Rehearsal Org Two"). Nothing was fixed in this pass. No Critical or Important finding.
+from a second organisation ("Rehearsal Org Two"). Nothing was fixed in this pass; B1, B3, B4 and B5 were fixed afterwards (see "After the pass" below). No Critical
+or Important finding.
 
 **Result: every flow that was run works; every refusal held; the second organisation saw nothing. Six Minor
 findings (B1 to B6). Five rows could not be run in a browser and are marked "Not run".**
@@ -456,6 +457,26 @@ the database tests, not by this pass.
 One more observation, not a fault in the application: the test site in a hidden browser panel does not finish
 loading its scripts, so the first forms of this pass were posted as plain forms. They worked (job, task, employee,
 shift, department). That is how B1 and B2 were found; both were then confirmed with the script loaded.
+
+### After the pass: B1, B3, B4 and B5 fixed on the test site (7 Dec)
+
+No migration and no database change. Each fix was checked again in the browser on the test site.
+
+| # | State | What changed | Checked |
+| --- | --- | --- | --- |
+| B1 | **Fixed** | The invitation and screening-link pages now send the referrer policy `same-origin` instead of `no-referrer` (`src/lib/security/headers.ts` and both pages). The link is still never sent to another site; a plain form post to the same site now carries its origin, so the framework accepts it | A new test invitation was accepted by a plain form post (no script): the account was made and the dashboard opened. Before, this was HTTP 500 |
+| B2 | **No change to the application** | Cause found: a fault in the framework's development mode. After a plain form post whose answer is a message rather than a redirect, reading the session cookie throws ("This is a bug in Next.js"). It is not special to holidays: the same screen appears on the invitation page when a plain post is refused (for example a password that breaks the rules). The code path that throws runs only in development mode | By reading the framework's code only. **Not yet seen on a production build: check there (WP5 or WP7)** |
+| B3 | **Fixed** | Tables already had their own sideways scroll; the page still grew because hidden screen-reader labels inside them escaped the scroll area. Every such scroll area is now their anchor (19 places). The job page's buttons may now wrap | At 375 px, Users, Employees, the pipeline board and the job page are all exactly 375 px wide |
+| B4 | **Fixed** | Date answers and a voucher's "spent on" and "paid on" dates read "7 Dec 2026" (`formatDay`) | Voucher list and voucher page show no date in the typed form |
+| B5 | **Fixed** | The clock card says "Planned shift" only when the shift has started or is today's; otherwise "Next shift" | Clocked in on a day with no shift: "Next shift: 9 Dec 2026" |
+| B6 | **Open** | Owner's decision | - |
+
+Tests: two new unit tests for the date wording, the headers test and the payment-line test updated. Full suite 986,
+all passing; types and lint clean.
+
+Not covered: a real slow phone (the early post was made by submitting the form without its script); other
+browsers; B2 on a production build. The re-check added one more test account,
+`wp3.recheck.20261207@example.test` (Employee, Rehearsal Org).
 
 ### Not covered by WP3
 

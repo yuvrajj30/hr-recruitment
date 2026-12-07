@@ -4,7 +4,7 @@ import type { FieldDef } from "@/lib/forms/fields";
 import type { EventView, FileView } from "@/lib/forms/internal";
 import { ASSIGNMENT_LABELS, type AssignmentStatus, statusLabel, type SubmissionStatus } from "@/lib/forms/internal-rules";
 import { formatRupees } from "@/lib/forms/voucher-rules";
-import { formatDateTime } from "@/lib/recruitment/labels";
+import { formatDateTime, formatDay } from "@/lib/recruitment/labels";
 
 // Display pieces for the internal forms screens (server components; plain values only).
 
@@ -38,6 +38,8 @@ export function answerText(f: FieldDef, v: unknown): string | null {
       return `${String(v)} of ${f.config.scale ?? 5}`;
     case "AMOUNT":
       return typeof v === "string" ? formatRupees(v) : String(v);
+    case "DATE":
+      return typeof v === "string" ? formatDay(v) : String(v);
     default:
       return typeof v === "string" || typeof v === "number" ? String(v) : JSON.stringify(v);
   }

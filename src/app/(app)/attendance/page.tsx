@@ -48,6 +48,8 @@ async function AttendanceContent() {
   const [me, tz] = await Promise.all([getMyAttendance(rt.db, auth, now), attendanceTimezone(rt.db, auth)]);
   const mode = !me.open ? "out" : me.open.onBreak ? "break" : "in";
   const nextShift = me.upcoming[0] ?? null;
+  // "Planned shift" only for the shift being worked: one that has started, or starts today. A later day's is "Next shift".
+  const shiftIsNow = !!me.open && !!nextShift && (nextShift.startsAt <= now || localDay(nextShift.startsAt, tz) === localDay(now, tz));
   const status = !me.open ? "Not clocked in" : me.open.onBreak ? "On break" : `Clocked in since ${localTime(me.open.clockInAt, tz)}`;
 
   return (
@@ -78,7 +80,7 @@ async function AttendanceContent() {
               )}
               {nextShift && (
                 <p className="text-[13px] text-fg-muted">
-                  {me.open ? "Planned shift" : "Next shift"}: {dayTimeRange(nextShift.startsAt, nextShift.endsAt, tz)} at {nextShift.outlet}
+                  {shiftIsNow ? "Planned shift" : "Next shift"}: {dayTimeRange(nextShift.startsAt, nextShift.endsAt, tz)} at {nextShift.outlet}
                 </p>
               )}
               {me.canClock ? <ClockButtons mode={mode} /> : <p className="text-[13px] text-fg-muted">Your role cannot clock in or out.</p>}
@@ -120,7 +122,7 @@ async function AttendanceContent() {
                 <p className="text-[13px] text-fg-muted">Nothing recorded yet.</p>
               </CardBody>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[640px] text-left text-[13px]">
                   <thead className="border-b border-border text-xs text-fg-muted">
                     <tr>

@@ -105,7 +105,7 @@ async function UsersContent() {
         {people.length === 0 ? (
           <EmptyState icon={Users} title="Nobody here yet" description="Invite your first colleague above." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>
@@ -161,7 +161,7 @@ async function UsersContent() {
               <CardDescription>Open invitations, and those accepted or revoked in the last 30 days.</CardDescription>
             </div>
           </CardHeader>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-[13px]">
               <thead className="border-b border-border text-xs text-fg-muted">
                 <tr>

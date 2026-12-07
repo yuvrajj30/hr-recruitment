@@ -2,6 +2,7 @@
 // date check on every revision (trigger check_voucher_revision). Design: docs/superpowers/specs/2026-11-28-form-builder-design.md
 // sections 6.1 and 6.4, decision D12.
 import { isDay } from "@/lib/attendance/rules";
+import { formatDay } from "@/lib/recruitment/labels";
 import { type FieldDef, FORM_LIMITS } from "./fields";
 
 const AMOUNT = /^(?:0|[1-9]\d{0,6})(?:\.\d{1,2})?$/;
@@ -34,7 +35,7 @@ export type PaymentRecord = { kind: "PAID" | "CORRECTION"; paidOn: string; refer
 // reason (why it replaced the record before it); the first record says so.
 export function paymentLines(records: PaymentRecord[]): { current: boolean; text: string }[] {
   return records.map((p, i) => {
-    const base = `${i === 0 ? "Paid" : "Earlier record: paid"} on ${p.paidOn}, reference ${p.reference}.`;
+    const base = `${i === 0 ? "Paid" : "Earlier record: paid"} on ${formatDay(p.paidOn)}, reference ${p.reference}.`;
     const why = p.kind === "CORRECTION" ? ` Correction: “${p.note ?? ""}”` : " First payment record.";
     return { current: i === 0, text: base + (i === 0 && p.kind === "PAID" ? "" : why) };
   });
