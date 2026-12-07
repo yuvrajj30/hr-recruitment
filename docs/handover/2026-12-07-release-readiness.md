@@ -224,3 +224,112 @@ above.
 Nothing was run by the reviewers. Every finding has now been checked by the main session (7 Dec): the four Important
 ones by test, the Minor ones by reading the code. A3 (deadlock) and L7 (whole-organisation rota fill inside a request)
 are confirmed as code paths; neither has been reproduced, which would need a two-connection and a load test.
+
+## WP2. Security pass over the application and operations code (7 Dec 2026)
+
+Read-only, on `main` at `aeb40da`. Nothing was changed and no script was run; `npm audit` is the only command.
+Two independent read-only reviews (operations scripts; every page, API route and Server Action), with the Important
+findings and a sample of the Minor ones checked against the code by the main session. Client-IP parsing, uploads and
+downloads were read by the main session.
+
+**Result: no Critical finding. 5 Important, 23 Minor.** No page, route or action was found without a session check and
+a permission-key check; no check by role name; no bare database client with outside input beyond the auth layer and
+the two documented invitation functions. Four of the five Important findings concern backups and settings on the new
+server (WP4, WP8), not today's code paths. The fifth is a rule decision about invitations.
+
+### Important
+
+| Id | Finding | Where | Next step |
+|---|---|---|---|
+| W1 | **An inviter can find out whether any email address has an account, and can create an account for an address they do not control.** The invitation link is shown to the inviter, not emailed. Opening it and submitting the new-account form answers "An account with this email address already exists" when it does; when it does not, the account is created with the password the link holder typed. Limits: 5 links per email per organisation per day, 8 attempts per link. | `src/lib/users/accept.ts` 76, 84; `src/lib/users/members.ts` 181; `src/app/invite/actions.ts` 36 | Owner decision. Options: send the link by email to the invited address (needs an email service); or accept it as the cost of having no email, and record that. A neutral answer alone does not close it while the inviter holds the link |
+| S1 | **Backups are not encrypted and are written with default file permissions.** A dump holds every organisation's candidate data and the password hashes. On Windows the user profile protects it; on Linux the defaults leave it readable by other accounts on the server. | `scripts/ops/db-backup.cjs` 35-36, 45, 55; `scripts/ops/storage-backup.cjs` 35, 76-78 | WP4/WP8: owner-only folder and files; encrypt before a copy leaves the server |
+| S2 | **Backups are kept only on the machine that holds the database.** Losing the server loses both. | `scripts/ops/backup-daily.cjs`; `db-backup.cjs` 35 | WP4/WP8: an encrypted copy elsewhere, covered by the same 30-day expiry |
+| S3 | **The backup folder setting is read four different ways.** The two backup scripts load it from settings files; expiry and the status check read only the process environment. Set in a file, backups go to one folder while expiry and status look at the default one: old backups are then never deleted (the 30-day promise) and status reports stale. | `scripts/backup-expiry.ts` 41; `scripts/ops/backup-status.cjs` 10; `db-backup.cjs` 25, 35; `storage-backup.cjs` 27, 34 | WP8: one shared way to find the folder; set it in the service definition |
+| S4 | **The retention job can look at a different file folder than the app.** It reads only `.env` and `.env.maintenance`; the app also reads `.env.production` and `.env.local`. With the storage folder set in one of those and an old copy of the default folder still present, the job deletes nothing real and still records the files as removed. | `scripts/privacy-retention.ts` 24-32; `src/lib/recruitment/storage.ts` 65-67, 86-93; `src/lib/recruitment/retention.ts` 81-95 | WP8: require the storage folder explicitly for the job and fail when it is not set |
+
+### Minor
+
+| Id | Finding | Where | Next step |
+|---|---|---|---|
+| W2 | Sign-in and public-application limits count each IPv6 address apart; the screening link counts a /64. One IPv6 subscriber can step round the per-address limits (the per-email ones still apply). | `src/lib/auth/throttle.ts` 94-96; `src/lib/recruitment/abuse.ts` 80; compare `src/lib/forms/screening-rules.ts` 54 | Use `rateAddress` in all three |
+| W3 | With no trusted proxy configured the client address is unknown, so per-address limits are off and audit rows carry no address. Correct for today; on the server it must be set to match the reverse proxy, which must append to (not pass through) the forwarded header. | `src/lib/security/client-ip.ts`; `.env.example` 16-18 | WP8 checklist |
+| W4 | "My account" shows the error page to a signed-in person who has no organisation yet (the link is in the user menu for everyone). | `src/app/(app)/me/page.tsx` 36-40; `src/lib/users/self.ts` 33 | Explain, as the dashboard does |
+| W5 | A form in the inbox and a voucher page have no permission check of their own; a person without the permission, or without an organisation, gets the error page rather than "no access". The lib and row-level security still refuse. | `forms/inbox/[submissionId]/page.tsx` 33-40; `vouchers/[submissionId]/page.tsx` 34-42 | Same guard as the sibling pages |
+| W6 | Opening an assignment has no error handling: an assignment cancelled a moment earlier gives the error page instead of a message. | `src/app/(app)/forms/internal-actions.ts` 57-63 | Handle like the other actions |
+| W7 | The public application form tells anyone that a given email has already applied to a given job. | `src/lib/recruitment/applications.ts` 119; `src/app/careers/actions.ts` 66 | Owner decision: neutral answer, or accept |
+| W8 | Several actions parse the form, and one reads an uploaded resume (up to 5 MB), before checking the session. Nothing is exposed. | `recruitment/application-actions.ts` 21-34; `recruitment/actions.ts` 61-63; `forms/actions.ts` 32-34; `tasks/actions.ts` 44 | Check the session first |
+| W9 | The recruitment job actions carry their own copy of the session and failure helpers. Same behaviour today. | `src/app/(app)/recruitment/actions.ts` 22-58 | Use the shared helpers |
+| W10 | A download link opened from another site still downloads and writes an audit row (nothing is readable by that site). | the four `/api/*` file routes and `/api/reports` | Optional: refuse cross-site requests |
+| W11 | `npm audit`: 14 reports, none in code that serves requests. Ten in test and lint tools (vitest 3.2.4, typescript-eslint). Four through the Prisma command-line tool (`effect`, `cross-spawn`), which runs migrations with our own settings; the offered fix is a downgrade to Prisma 6 and is not wanted. | `package.json` | Separate decision: vitest patch update; watch Prisma releases |
+| S5 | The retention job checks its account name but not which database it is on. | `src/lib/maintenance-env.ts` 29-35 | Print database and storage folder at the start |
+| S6 | Backup expiry deletes by file-name pattern in whatever folder it is given, with no marker file. In a shared folder it would delete other programs' `.dump` files. | `scripts/backup-expiry.ts` 32, 55 | Marker file in the backup folder |
+| S7 | "Newest verified backup" is judged by file time and the presence of a checksum file; the checksum is not recomputed. Copying backups to the new server resets their age. | `scripts/backup-expiry.ts` 29-30, 46; `scripts/ops/backup-status.cjs` 13-14 | Recompute; put the time in the name |
+| S8 | A backup can outlive a removal by about 31 days, not 30. | `scripts/backup-expiry.ts` 25, 36 | 29-day cut-off, or say 31 in the notice (WP6) |
+| S9 | Restore checks leave a copy of the real database behind unless told to drop it. Whether one still exists on the present server is not checked here. | `scripts/m2-ops/m2-real.cjs` 206; `scripts/tz-ops/tz-restore-verify.cjs` 146-151 | Owner or deployment session: look for `hr_recruitment_restore_%` |
+| S10 | The timestamp-correction report in the backup folder is never expired; it lists row ids, including of people since removed. | `scripts/tz-ops/tz-ops.cjs` 258-261 | Delete or archive by hand |
+| S11 | `set-password` and `list-users` act on whichever database the owner connection points at, without saying which or checking. | `scripts/set-password.ts` 67-72; `scripts/list-users.ts` 19-21 | Same guard as the release scripts |
+| S12 | The owner password reaches `pg_dump` through the environment (not the command line). | `scripts/ops/db-backup.cjs` 34, 45 | Password file with owner-only rights |
+| S13 | The daily backup runs as the owner account. | `scripts/ops/db-backup.cjs` 24-29 | A read-only backup account |
+| S14 | The one-time correction and release helpers are still under `scripts/`. They cannot be rerun: each refuses on what is now in the database. | `scripts/tz-ops/`, `scripts/m2-ops/` | Move to an archive folder |
+| S15 | Two check scripts print a raw error message (host and user, not the password). | `scripts/verify-db-roles.ts` 95; `scripts/verify-db-extra.ts` 171 | Print the error name |
+| S16 | The test site uses the real `AUTH_SECRET` (its sessions are in the test database, so nothing crosses). | `scripts/dev-testdb.mjs` 65-72 | Optional test-only secret |
+| S17 | The release scripts hold the list of one release's migrations (19); 20 are now pending. They refuse to run until the list is brought up to date. | `scripts/ops/release-migrate.cjs` 22-42 | WP7 |
+
+### For the hosting move (WP8), from the scripts review
+
+- `db-backup.cjs` and `tz-backup.cjs` look for `pg_dump.exe` under `C:\Program Files\PostgreSQL`.
+- The scheduled jobs are Windows Task Scheduler and PowerShell; the only failure alert is a pop-up window, which nobody
+  sees on a server. Single instance, the two-hour limit and catch-up after downtime need equivalents.
+- `privacy:retention` and `backup:expiry` run through `tsx`, so development packages must be installed on the server.
+- `release-migrate.cjs` needs `git` and the repository's `.git` folder.
+- The default backup folder is the home folder of whoever runs the job.
+
+The session writing the Linux server scripts (branch `m7/server-setup`) changes some of these files; S1 to S7 and this
+list are for that work. This pass read `main`, not that branch.
+
+### Sweep: pages, API routes and Server Actions
+
+Every row was read for three things: the session is re-validated in the file itself, a permission key is checked (in
+the page or in the lib function it calls), and the database is reached through a context-bound client.
+
+| Area | Files | Session | Permission | Client | Gaps |
+|---|---|---|---|---|---|
+| Shell, dashboard, account, notifications | 3 pages, 1 layout | all | all | `staffDb` | W4 |
+| Attendance | 7 pages, 15 actions | all | page and lib | `staffDb` | none |
+| Employees | 5 pages, 5 actions | all | page and lib | `staffDb` | none |
+| Interviews | 4 pages, 5 actions | all | page and lib | `staffDb` | none |
+| Leave | 6 pages, 9 actions | all | page and lib | `staffDb` | none |
+| Recruitment | 11 pages, 12 actions | all | page and lib | `staffDb` | W8, W9 |
+| Reports | 2 pages, 1 route | all | `report:read` | `staffDb` | none |
+| Tasks | 3 pages, 12 actions, 2 routes | all | page and lib | `staffDb` | W8 |
+| Users | 1 page, 4 actions | all | key-based rules | `staffDb` | none |
+| Forms and vouchers | 12 pages, 22 actions, 1 route | all | page and lib, except two pages (lib only) | `staffDb` | W5, W6, W8 |
+| Sign-in API | 5 routes | n/a or checked | n/a | auth layer | none; same-site check on all four that change state |
+| Documents | 1 route | checked | `document:read` | `staffDb` | none |
+| Careers (public) | 3 pages, 1 action | public | trap field, signed form token, limits | `publicApplyDb` | W7 |
+| Screening link (public) | 1 page, 3 actions | link token | limits per link and address | `candidateFormDb` | none |
+| Invitation (public) | 1 page, 2 actions | link token; join needs a session | checked again in the database | two narrow database functions | W1 |
+
+A signed-in person with no organisation: the dashboard explains what to do; every other page shows "no access",
+except the three pages in W4 and W5, which show the error page.
+
+### Checked and found correct
+
+- Client address: forwarded headers are ignored unless a number of trusted proxies is configured, and the address is
+  taken from the proxy's end of the list.
+- Uploads: the type is decided from the file's content, never its name; size is checked before the file is read; the
+  name on disk is a random id under a fixed folder pattern, so nothing a person typed becomes part of a path.
+- Downloads: all four routes re-check the session, send the file as an attachment with `nosniff` and a sandboxing
+  policy, never cache, and answer "not found" alike for missing, foreign and hidden files. Every download is audited.
+- Errors: no page, action or route returns database text; unexpected errors are logged by name only, and the logger
+  redacts secret-looking keys and long tokens.
+- Scripts: none was found that could reach the wrong database through a default, print a password or connection
+  string, or delete outside what it lists. The test-site launcher refuses anything but the test database on this
+  machine. The timestamp correction refuses to run again.
+
+### Not covered by WP2
+
+Nothing was exercised in a browser (that is WP3). The reviewers read the top of each page (session and permission)
+and the lib function behind it, not every line of markup. The Linux scripts being written on `m7/server-setup` were
+not read. Whether leftover restore copies or the correction report exist on the present server (S9, S10) was not
+checked, because that means looking at the real server.
