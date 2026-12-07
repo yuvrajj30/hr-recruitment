@@ -409,6 +409,9 @@ model User {
   isPlatformAdmin Boolean    @default(false) @map("is_platform_admin") // product operator, not a company admin
   status          UserStatus @default(ACTIVE)
   lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  // When this person proved they control the email address, by accepting an invitation that was emailed to it.
+  // Empty = never proven (accounts made before invitations were emailed, or through a test link).
+  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1042,23 +1045,33 @@ model ApplicationAssignment {
   @@map("application_assignments")
 }
 
+// EMAIL: the link was emailed to the invited address and shown to nobody else, so accepting it proves the person
+// controls that address. MANUAL: the link was handed over by the person who made it (test databases only, and every
+// invitation made before links were emailed); it proves nothing about the address.
+enum InvitationDelivery {
+  EMAIL
+  MANUAL
+}
+
 // One-time invitation to join an organisation as an HR Manager or Employee. Only a hash of the link's
 // token is stored. Expiry, single use, the allowed roles and "one open invitation per person" are also
 // enforced by database rules (see the three_roles migration).
 model StaffInvitation {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  organizationId String    @map("organization_id") @db.Uuid
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
   email          String // stored lower-case
   name           String
-  roleKey        String    @map("role_key") // HR_MANAGER or EMPLOYEE
-  tokenHash      String    @unique @map("token_hash")
-  invitedById    String?   @map("invited_by_id") @db.Uuid
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
-  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz(6)
-  acceptedUserId String?   @map("accepted_user_id") @db.Uuid
-  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revokedById    String?   @map("revoked_by_id") @db.Uuid
+  roleKey        String             @map("role_key") // HR_MANAGER or EMPLOYEE
+  tokenHash      String             @unique @map("token_hash")
+  invitedById    String?            @map("invited_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime           @map("expires_at") @db.Timestamptz(6)
+  acceptedAt     DateTime?          @map("accepted_at") @db.Timestamptz(6)
+  acceptedUserId String?            @map("accepted_user_id") @db.Uuid
+  revokedAt      DateTime?          @map("revoked_at") @db.Timestamptz(6)
+  revokedById    String?            @map("revoked_by_id") @db.Uuid
+  // How the link reached the person (migration invitation_email_ownership). Fixed once the row exists.
+  delivery       InvitationDelivery @default(MANUAL)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   invitedBy    User?        @relation("InvitationInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)

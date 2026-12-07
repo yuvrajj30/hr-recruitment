@@ -9,6 +9,8 @@ export type FormState = {
   done?: number;
   // The public application form: the reference number to show on the confirmation.
   reference?: string;
+  // A short success message to show after the action worked (for example "Invitation emailed to ...").
+  notice?: string;
 };
 
 export const EMPTY_FORM_STATE: FormState = { message: null, fieldErrors: {} };

@@ -8,15 +8,23 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { actionFailure, signedInAction, singleString } from "@/lib/recruitment/action-helpers";
 import type { FormState } from "@/lib/recruitment/form-state";
 import { recruitmentDeps } from "@/lib/recruitment/runtime";
-import { changeRole, createInvitation, resendInvitation, revokeInvitation, setHrCanInviteEmployees, setMemberStatus, type UserDeps } from "@/lib/users/members";
+import { changeRole, createInvitation, type InvitationCreated, resendInvitation, revokeInvitation, setHrCanInviteEmployees, setMemberStatus, type UserDeps } from "@/lib/users/members";
+import { invitationDelivery } from "@/lib/users/runtime";
 
 // Entry points for the User and Role Management page. Each checks the session itself and reads only the
 // fields it expects; the service (src/lib/users/members.ts) and the database decide what is allowed.
 
 async function deps(): Promise<UserDeps> {
   const base = recruitmentDeps(await headers());
-  return { db: base.db, now: base.now, writeAudit: base.writeAudit, client: base.client, appOrigin: getAuthRuntime().appOrigin };
+  return { db: base.db, now: base.now, writeAudit: base.writeAudit, client: base.client, appOrigin: getAuthRuntime().appOrigin, delivery: invitationDelivery() };
 }
+
+// What the person who invited sees afterwards. An emailed invitation gives them a confirmation and nothing to open:
+// the link exists only in the invited person's mailbox. Only a test link (test databases only) is shown.
+const sent = (r: InvitationCreated, email: string | null): Partial<FormState> =>
+  r.delivery === "EMAIL"
+    ? { notice: `Invitation emailed${email ? ` to ${email}` : ""}. The link works once and expires in 7 days.` }
+    : { reference: r.testLink };
 
 const done = (prev: FormState, extra: Partial<FormState> = {}): FormState => ({ message: null, fieldErrors: {}, done: (prev.done ?? 0) + 1, ...extra });
 
@@ -38,8 +46,7 @@ export async function inviteAction(prev: FormState, formData: FormData): Promise
     const { ctx } = await signedInAction();
     const r = await createInvitation(await deps(), ctx, { email: parsed.data.email, name: parsed.data.name, role: parsed.data.role as never });
     refresh();
-    // The link is returned once, to the person who created it. Only its hash is stored.
-    return done(prev, { reference: r.link });
+    return done(prev, sent(r, parsed.data.email));
   } catch (error) {
     return actionFailure(error, "invitation.create", values);
   }
@@ -58,7 +65,7 @@ export async function invitationAction(prev: FormState, formData: FormData): Pro
     }
     const r = await resendInvitation(await deps(), ctx, id);
     refresh();
-    return done(prev, { reference: r.link });
+    return done(prev, sent(r, null));
   } catch (error) {
     return actionFailure(error, `invitation.${op}`);
   }

@@ -10,13 +10,18 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { ROLE_LABELS, type RoleKey } from "@/lib/auth/roles";
 import { EMPTY_FORM_STATE } from "@/lib/recruitment/form-state";
 
-// Shows a freshly created invitation link once, with a copy button. The link is not stored anywhere
-// readable, so it cannot be shown again later (sending a new one replaces it).
-function InviteLink({ link }: { link: string }) {
+// What invitations can do on this server: emailed (real use), test links (test databases only), or switched off.
+export type InviteMode = "email" | "test-links" | "off";
+
+// TEST ONLY. On a test database with no email service, the link is shown here instead of being emailed. A link
+// handed over like this proves nothing about the email address, so the database never treats it as proof and
+// refuses to hold one anywhere but a test database. With an email service this box never appears.
+function TestInviteLink({ link }: { link: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="space-y-2 rounded-md border border-success/40 bg-success-soft p-3" role="status">
-      <p className="text-[13px] font-medium text-fg">Invitation created. Copy this link and send it to the person yourself (for example by WhatsApp or email).</p>
+    <div className="space-y-2 rounded-md border border-warning/50 bg-warning-soft p-3" role="status">
+      <p className="text-[13px] font-semibold text-fg">TEST ONLY: this invitation was not emailed.</p>
+      <p className="text-[13px] text-fg">This is the test site, so the link is shown here instead. It does not prove the email address and cannot be made on the real system.</p>
       <div className="flex gap-2">
         <Input readOnly value={link} aria-label="Invitation link" onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
         <Button
@@ -31,19 +36,21 @@ function InviteLink({ link }: { link: string }) {
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <p className="text-xs text-fg-muted">It works once and expires in 7 days. For safety it will not be shown again.</p>
+      <p className="text-xs text-fg-muted">It works once and expires in 7 days. It will not be shown again.</p>
     </div>
   );
 }
 
-export function InviteForm({ roles }: { roles: RoleKey[] }) {
+export function InviteForm({ roles, mode }: { roles: RoleKey[]; mode: InviteMode }) {
   const [state, action, pending] = useActionState(inviteAction, EMPTY_FORM_STATE);
   const values = state.values ?? {};
   const e = state.fieldErrors;
   const id = useId();
   return (
     <div className="space-y-4">
-      {state.reference && <InviteLink link={state.reference} />}
+      {mode === "test-links" && <Alert tone="warning">TEST ONLY: this site has no email service, so invitation links are shown here instead of being emailed.</Alert>}
+      {state.notice && <Alert tone="success">{state.notice}</Alert>}
+      {state.reference && <TestInviteLink link={state.reference} />}
       <form key={state.done ?? 0} action={action} noValidate className="grid gap-3 sm:grid-cols-[1fr_1fr_11rem_auto] sm:items-end">
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-name`}>Name</Label>
@@ -66,7 +73,7 @@ export function InviteForm({ roles }: { roles: RoleKey[] }) {
           </Select>
         </div>
         <Button type="submit" loading={pending}>
-          Create invitation
+          {mode === "test-links" ? "Create test link" : "Send invitation"}
         </Button>
       </form>
       {state.message && <Alert tone="danger">{state.message}</Alert>}
@@ -74,7 +81,7 @@ export function InviteForm({ roles }: { roles: RoleKey[] }) {
   );
 }
 
-export function InvitationButtons({ invitationId, canResend }: { invitationId: string; canResend: boolean }) {
+export function InvitationButtons({ invitationId, canResend, mode }: { invitationId: string; canResend: boolean; mode: InviteMode }) {
   const [state, action, pending] = useActionState(invitationAction, EMPTY_FORM_STATE);
   const [confirm, setConfirm] = useState(false);
   return (
@@ -83,14 +90,15 @@ export function InvitationButtons({ invitationId, canResend }: { invitationId: s
         <input type="hidden" name="invitationId" value={invitationId} />
         {canResend && (
           <Button type="submit" name="op" value="resend" size="sm" variant="secondary" loading={pending}>
-            New link
+            {mode === "test-links" ? "New test link" : "Send again"}
           </Button>
         )}
         <Button type="button" size="sm" variant="ghost" onClick={() => setConfirm(true)} disabled={pending}>
           Revoke
         </Button>
       </form>
-      {state.reference && <InviteLink link={state.reference} />}
+      {state.notice && <Alert tone="success">{state.notice}</Alert>}
+      {state.reference && <TestInviteLink link={state.reference} />}
       {state.message && <Alert tone="danger">{state.message}</Alert>}
       <ConfirmDialog
         open={confirm}

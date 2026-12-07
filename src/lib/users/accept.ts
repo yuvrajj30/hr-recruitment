@@ -11,6 +11,10 @@ import { conflict, invalid } from "@/lib/recruitment/errors";
 
 // Accepting an invitation link.
 //
+//   * The link is emailed to the invited address and shown to nobody else (src/lib/users/members.ts), so holding it
+//     proves the person controls that address. The database records that proof on the account
+//     (users.email_verified_at) when an emailed invitation is accepted, on either path below. A test link (test
+//     databases only) is accepted too but never counts as proof.
 //   * The link holds a random token; only its SHA-256 fingerprint is looked up, through a narrow
 //     database function (see the invitation_acceptance migration).
 //   * New account: the person chooses their own password (same strength rules as everywhere else) and is

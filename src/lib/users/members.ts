@@ -1,12 +1,15 @@
 import "server-only";
 import type { AuditWriter } from "@/lib/auth/audit";
 import { type AuthContext, requireOrganizationId, requirePermission } from "@/lib/auth/context";
-import { isRoleKey, type RoleKey } from "@/lib/auth/roles";
+import { isRoleKey, ROLE_LABELS, type RoleKey } from "@/lib/auth/roles";
 import { revokeSessionsForMembership } from "@/lib/auth/session-store";
 import type { Db } from "@/lib/db";
 import { staffDb } from "@/lib/db-context";
 import { conflict, invalid, notFound } from "@/lib/recruitment/errors";
+import { logger } from "@/lib/security/logger";
 import { generateSessionToken, hashToken } from "@/lib/security/tokens";
+import { EMAIL_NOT_SENT, INVITATIONS_OFF, type InvitationDelivery } from "./invitation-delivery";
+import { buildInvitationEmail } from "./invitation-email";
 import { canChangeRole, canInvite, canSetStatus, type Target } from "./rules";
 
 // User and role management for one organisation: the people in it, their roles and status, and
@@ -19,6 +22,8 @@ export type UserDeps = {
   writeAudit: AuditWriter;
   client: { ipAddress: string | null; userAgent: string | null };
   appOrigin: string;
+  // How invitation links reach people: emailed (real use), shown to the inviter (test only) or off.
+  delivery: InvitationDelivery;
 };
 
 export const INVITATION_DAYS = 7;
@@ -85,6 +90,8 @@ export type Invitation = {
   name: string;
   role: RoleKey;
   invitedByName: string | null;
+  // "EMAIL": the link was emailed to the address. "MANUAL": a test link, or one made before links were emailed.
+  delivery: "EMAIL" | "MANUAL";
   createdAt: Date;
   expiresAt: Date;
   state: "pending" | "expired" | "accepted" | "revoked";
@@ -101,7 +108,7 @@ export async function listInvitations(rawDb: Db, ctx: AuthContext, now: Date): P
   const since = new Date(now.getTime() - 30 * 24 * 3600_000);
   const rows = await db.staffInvitation.findMany({
     where: { organizationId, OR: [{ acceptedAt: null, revokedAt: null }, { acceptedAt: { gte: since } }, { revokedAt: { gte: since } }] },
-    select: { id: true, email: true, name: true, roleKey: true, createdAt: true, expiresAt: true, acceptedAt: true, revokedAt: true, invitedBy: { select: { name: true } } },
+    select: { id: true, email: true, name: true, roleKey: true, createdAt: true, expiresAt: true, acceptedAt: true, revokedAt: true, delivery: true, invitedBy: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
     take: 200,
   });
@@ -113,6 +120,7 @@ export async function listInvitations(rawDb: Db, ctx: AuthContext, now: Date): P
           name: r.name,
           role: r.roleKey,
           invitedByName: r.invitedBy?.name ?? null,
+          delivery: r.delivery,
           createdAt: r.createdAt,
           expiresAt: r.expiresAt,
           state: r.acceptedAt ? "accepted" : r.revokedAt ? "revoked" : r.expiresAt <= now ? "expired" : "pending",
@@ -135,14 +143,29 @@ export async function getInviteSettings(rawDb: Db, ctx: AuthContext): Promise<{ 
 
 export type InvitationInput = { email: string; name: string; role: RoleKey };
 
-// Returns the one-time link. Only its hash is stored, so the link cannot be shown again later
-// (resending creates a new link and stops the old one working).
-export async function createInvitation(deps: UserDeps, ctx: AuthContext, input: InvitationInput): Promise<{ id: string; link: string; expiresAt: Date }> {
+export type InvitationCreated = {
+  id: string;
+  expiresAt: Date;
+  // "EMAIL": the link was emailed to the invited address and is held by nobody else.
+  // "MANUAL": test only; `testLink` is the link, shown to the person who made it.
+  delivery: "EMAIL" | "MANUAL";
+  testLink?: string;
+};
+
+// Makes a one-time, seven-day link and emails it to the invited address. The person who invites never sees the link:
+// opening it is what proves the invited person controls that address. Only the link's hash is stored, so it cannot be
+// shown or sent again later (resending makes a new link and stops the old one working).
+//
+// With no email service the function refuses before anything is created. In test-link mode (test databases only, see
+// invitation-delivery.ts) the link is returned instead of emailed and the invitation is marked MANUAL.
+export async function createInvitation(deps: UserDeps, ctx: AuthContext, input: InvitationInput): Promise<InvitationCreated> {
   const organizationId = requireOrganizationId(ctx);
   const db = staffDb(deps.db, ctx);
   const { hrCanInviteEmployees } = await getInviteSettings(deps.db, ctx);
   const verdict = canInvite(ctx.permissions, input.role, hrCanInviteEmployees);
   if (!verdict.ok) throw invalid(verdict.reason);
+  const delivery = deps.delivery;
+  if (delivery.mode === "off") throw invalid(INVITATIONS_OFF);
 
   const email = input.email.trim().toLowerCase();
   const existing = await db.organizationMember.findFirst({ where: { organizationId, user: { email } }, select: { status: true } });
@@ -154,16 +177,19 @@ export async function createInvitation(deps: UserDeps, ctx: AuthContext, input: 
   }
 
   const token = generateSessionToken();
+  const link = `${deps.appOrigin.replace(/\/+$/, "")}/invite/${token}`;
+  const kind = delivery.mode === "email" ? "EMAIL" : "MANUAL";
   const expiresAt = new Date(deps.now.getTime() + INVITATION_DAYS * 24 * 3600_000);
+  let created: { id: string };
   try {
-    const created = await db.$transaction(async (tx) => {
+    created = await db.$transaction(async (tx) => {
       // A new invitation replaces any open one for the same person.
       await tx.staffInvitation.updateMany({
         where: { organizationId, email, acceptedAt: null, revokedAt: null },
         data: { revokedAt: deps.now, revokedById: ctx.user.id },
       });
       const inv = await tx.staffInvitation.create({
-        data: { organizationId, email, name: input.name.trim(), roleKey: input.role, tokenHash: hashToken(token), invitedById: ctx.user.id, createdAt: deps.now, expiresAt },
+        data: { organizationId, email, name: input.name.trim(), roleKey: input.role, tokenHash: hashToken(token), invitedById: ctx.user.id, createdAt: deps.now, expiresAt, delivery: kind },
         select: { id: true },
       });
       await deps.writeAudit(tx, {
@@ -172,13 +198,12 @@ export async function createInvitation(deps: UserDeps, ctx: AuthContext, input: 
         action: "invitation.created",
         entityType: "staff_invitation",
         entityId: inv.id,
-        metadata: { role: input.role, expiresAt: expiresAt.toISOString() },
+        metadata: { role: input.role, expiresAt: expiresAt.toISOString(), delivery: kind },
         ...deps.client,
         now: deps.now,
       });
       return inv;
     });
-    return { id: created.id, link: `${deps.appOrigin}/invite/${token}`, expiresAt };
   } catch (error) {
     // An open invitation this person may not see (an HR Manager invitation, as seen by an HR Manager).
     if (isUniqueViolation(error)) throw conflict("An invitation for this email is already pending. Ask a Super Admin.");
@@ -188,6 +213,29 @@ export async function createInvitation(deps: UserDeps, ctx: AuthContext, input: 
     }
     throw error;
   }
+
+  if (delivery.mode !== "email") return { id: created.id, expiresAt, delivery: "MANUAL", testLink: link };
+
+  // The invitation is stored; now the link goes to the invited address, and only there. If the service does not
+  // take the message, the invitation is closed again at once: an open invitation whose link reached nobody would
+  // only block the next attempt.
+  try {
+    await delivery.sender.send(
+      buildInvitationEmail({ to: email, inviteeName: input.name, organizationName: ctx.organization?.name ?? "", roleLabel: ROLE_LABELS[input.role], link, days: INVITATION_DAYS }),
+    );
+  } catch (error) {
+    // Only the error's name: a mail error can quote the recipient or the message.
+    logger.error("invitation.email_failed", { errorName: error instanceof Error ? error.name : typeof error });
+    await db.$transaction(async (tx) => {
+      await tx.staffInvitation.updateMany({ where: { id: created.id, organizationId, acceptedAt: null, revokedAt: null }, data: { revokedAt: deps.now, revokedById: ctx.user.id } });
+      await deps.writeAudit(tx, {
+        organizationId, actorUserId: ctx.user.id, action: "invitation.email_failed", entityType: "staff_invitation", entityId: created.id,
+        metadata: { role: input.role }, ...deps.client, now: deps.now,
+      });
+    });
+    throw conflict(EMAIL_NOT_SENT);
+  }
+  return { id: created.id, expiresAt, delivery: "EMAIL" };
 }
 
 async function findInvitation(db: Db, organizationId: string, invitationId: string) {

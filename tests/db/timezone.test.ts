@@ -133,10 +133,10 @@ describe.skipIf(!enabled)("timestamps and time zones (test database)", () => {
   it("expires invitations exactly 7 days after they are created, as seen by the database", async () => {
     const w = await world();
     const now = new Date();
-    const inv = await createInvitation({ db, now, writeAudit: w.writeAudit, client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://x.test" }, w.ctx, { email: `inv-${rnd()}@${DOMAIN}`, name: "Invitee", role: "EMPLOYEE" });
+    const inv = await createInvitation({ db, now, writeAudit: w.writeAudit, client: { ipAddress: null, userAgent: "vitest" }, appOrigin: "https://x.test", delivery: { mode: "test-links" } }, w.ctx, { email: `inv-${rnd()}@${DOMAIN}`, name: "Invitee", role: "EMPLOYEE" });
     const stored = Date.parse(await storedUtc(`SELECT expires_at FROM staff_invitations WHERE id = $1`, [inv.id]));
     expect(stored).toBe(now.getTime() + 7 * 86_400_000);
-    const token = inv.link.split("/invite/")[1]!;
+    const token = inv.testLink!.split("/invite/")[1]!;
     expect(await lookupInvitation(db, token)).not.toBeNull();
     // One minute before the real expiry it still works; one second after, the database refuses it.
     await raw.query(`UPDATE staff_invitations SET expires_at = now() + interval '1 minute' WHERE id = $1`, [inv.id]);
@@ -177,8 +177,8 @@ describe.skipIf(!enabled)("timestamps and time zones (test database)", () => {
   it("shows the date a person joined as the same calendar day in the organisation's time zone", async () => {
     const w = await world();
     const now = new Date();
-    const inv = await createInvitation({ db, now, writeAudit: w.writeAudit, client: { ipAddress: null, userAgent: null }, appOrigin: "https://x.test" }, w.ctx, { email: `join-${rnd()}@${DOMAIN}`, name: "Joiner", role: "EMPLOYEE" });
-    const accepted = await acceptInvitation({ db, now, timings, client: { ipAddress: null, userAgent: null } }, inv.link.split("/invite/")[1]!, { name: "Joiner", password: "Long-Enough-Pass-77", confirmPassword: "Long-Enough-Pass-77" });
+    const inv = await createInvitation({ db, now, writeAudit: w.writeAudit, client: { ipAddress: null, userAgent: null }, appOrigin: "https://x.test", delivery: { mode: "test-links" } }, w.ctx, { email: `join-${rnd()}@${DOMAIN}`, name: "Joiner", role: "EMPLOYEE" });
+    const accepted = await acceptInvitation({ db, now, timings, client: { ipAddress: null, userAgent: null } }, inv.testLink!.split("/invite/")[1]!, { name: "Joiner", password: "Long-Enough-Pass-77", confirmPassword: "Long-Enough-Pass-77" });
     const joiner = await owner.user.findUniqueOrThrow({ where: { id: accepted.userId } });
     const ctx: AuthContext = { ...w.ctx, user: { id: joiner.id, email: joiner.email, name: joiner.name, isPlatformAdmin: false }, roleKeys: ["EMPLOYEE"], permissions: new Set(ROLE_PERMISSIONS.EMPLOYEE) };
     bindSessionToken(ctx, accepted.sessionToken); // the session created by accepting the invitation
