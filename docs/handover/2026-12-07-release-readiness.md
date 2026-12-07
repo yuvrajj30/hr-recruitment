@@ -366,3 +366,109 @@ Nothing was exercised in a browser (that is WP3). The reviewers read the top of 
 and the lib function behind it, not every line of markup. The Linux scripts being written on `m7/server-setup` were
 not read. Whether leftover restore copies or the correction report exist on the present server (S9, S10) was not
 checked, because that means looking at the real server.
+
+## WP3. Browser checks of every module, as each role (7 Dec 2026)
+
+Run on the test site (`npm run dev:testdb`, `http://localhost:3001`, test database only, 78 migrations, code equal to
+`main` at `882b68b`), in the organisation "Rehearsal Org", as Super Admin, HR Manager and Employee, signed out, and
+from a second organisation ("Rehearsal Org Two"). Nothing was fixed in this pass. No Critical or Important finding.
+
+**Result: every flow that was run works; every refusal held; the second organisation saw nothing. Six Minor
+findings (B1 to B6). Five rows could not be run in a browser and are marked "Not run".**
+
+How it was checked:
+
+- **Page sweep.** Signed in as each role, every page and export address was requested and the answer read: 55
+  addresses (39 list or form pages, 16 record pages using real record ids from Rehearsal Org) and the 5 report exports.
+- **Flows.** The flows in the table were then done by hand in the browser, start to finish, with test data named
+  "WP3 ...".
+- **Refused on the server** means the server itself answered "You do not have access", "not found", 401, 403 or 404
+  to a direct request for the address. It is not about a hidden menu item.
+
+### Page sweep
+
+| Who | Pages that opened | Refused by the server | Report exports | Files |
+| --- | --- | --- | --- | --- |
+| Super Admin | 55 of 55 | none (all allowed) | 5 of 5 download as CSV | resume, task evidence and voucher receipt download |
+| HR Manager | 55 of 55 | none (all pages allowed; see the note) | 5 of 5 download | task evidence and voucher receipt download |
+| Employee (two accounts) | 8 own pages: dashboard, account, notifications, attendance, leave, who is off, tasks, my forms | 44 pages "You do not have access"; 3 record pages of other people "not found" with nothing shown | all 5 refused (403) | not tried with another person's file |
+| Signed out | sign-in, careers pages, invitation and screening links | every staff page sends you to sign-in | 401 | all four file addresses 401 |
+| Super Admin, switched to the second organisation | its own pages | 17 of 17 record pages of Rehearsal Org "not found"; 18 lists show none of its names | export contains zero rows | task evidence and voucher receipt 404 |
+
+Note on the HR Manager: it may open every page. What it may not do is inside the pages: on Users it has no
+"Change role" control and can invite Employees only. That the server refuses a forged role change is covered by
+the database tests, not by this pass.
+
+### Checklist
+
+| # | Area | Flow | Result |
+| --- | --- | --- | --- |
+| 1 | Sign-in | Sign in (three roles) | Pass |
+| 2 | Sign-in | Wrong password | Pass: one neutral message |
+| 3 | Sign-in | Sign out; every page then asks for sign-in | Pass |
+| 4 | Sign-in | Switch organisation and back | Pass |
+| 5 | Sign-in | Change password | Not run: it would change a shared test account's password |
+| 6 | Sign-in | Expired session | Not run: needs the idle time to pass; covered by tests |
+| 7 | Users | Invite (test link shown, marked TEST ONLY) | Pass |
+| 8 | Users | Accept as a new account | Pass (but see B1) |
+| 9 | Users | Accept with an existing account | Not run in this pass; covered by the database tests |
+| 10 | Users | Change role | Pass |
+| 11 | Users | Deactivate; the account then cannot sign in | Pass: same neutral message as a wrong password |
+| 12 | Recruitment | Create a job, publish it | Pass |
+| 13 | Recruitment | Public application on /careers, signed out, with a resume | Pass: reference number shown |
+| 14 | Recruitment | Application and candidate pages, resume download | Pass |
+| 15 | Recruitment | Screening link: create, answer signed out, link dead after one use | Pass |
+| 16 | Recruitment | Removal: blocked while an application is open; after withdrawing, removed for good | Pass: resume 404, name gone from lists and from the application |
+| 17 | Interviews | Schedule with two interviewers and an evaluation form | Pass |
+| 18 | Interviews | Feedback, evaluation form, independence rule | Not run: feedback opens only once the interview has started. The page shows the rule's wording. Covered by tests |
+| 19 | Employees | Create | Pass |
+| 20 | Employees | Link to an account | Pass |
+| 21 | Employees | Add a department; a duplicate name is refused with a message | Pass |
+| 22 | Attendance | Clock in, break, end break, clock out | Pass |
+| 23 | Attendance | Correction request; HR rejects without a note (refused), then approves | Pass |
+| 24 | Attendance | Add a shift to the rota; it shows on the employee's dashboard | Pass |
+| 25 | Leave | Request; balance shows it as waiting | Pass |
+| 26 | Leave | HR approves | Pass |
+| 27 | Leave | Add a holiday; a duplicate is refused with a message | Pass (but see B2) |
+| 28 | Tasks | Assign; the employee is notified | Pass |
+| 29 | Tasks | Start, submit with a written answer and a PDF; the PDF downloads | Pass |
+| 30 | Tasks | HR approves with a rating | Pass |
+| 31 | Reports | Five reports on screen and their five exports | Pass |
+| 32 | Forms | Build a form, add a question, save, publish | Pass |
+| 33 | Forms | Preview and assign pages | Opened only |
+| 34 | Forms | Voucher: employee raises it with a receipt | Pass |
+| 35 | Forms | Voucher: HR approves and marks it paid | Pass |
+| 36 | All | Second organisation sees nothing | Pass (see the sweep) |
+| 37 | All | Phone width (375 px), 36 pages | 32 fit; 4 scroll sideways (B3) |
+| 38 | All | Console errors | None except those of B1 and B2 |
+
+### Findings (all Minor)
+
+| # | Finding | Where | Suggested fix |
+| --- | --- | --- | --- |
+| B1 | **Accepting an invitation fails with a server error if "Create my account" is pressed before the page's script has loaded** (slow phone or connection). The page tells the browser to send no referrer, to protect the link. A plain form post then carries no origin, and the framework refuses it as a forged request (HTTP 500). With the script loaded it works. Nothing is created, and the link still works afterwards | `src/app/invite/[token]/page.tsx` | Use `same-origin` as the referrer policy (still hides the link from other sites), or keep the button disabled until the script is ready |
+| B2 | **Adding a holiday on a day that already has one shows the full-page error screen, when the form is posted before the page's script has loaded.** With the script loaded, the proper message appears ("There is already a holiday on that day"). Nothing is saved either way. Seen only on this form; the same early post of a duplicate department showed its message correctly. Cause not found: the server log shows a framework error while reading the session cookie after the refused action. Screenshot: `wp3/holiday-error-screen.jpg` | `/leave/setup`, `saveHolidayAction` | Find the cause first. Check the other forms on Leave set-up the same way |
+| B3 | **Four pages scroll sideways as a whole on a phone**, because a wide table or button row has no scroll area of its own: Users (758 px), Employees (741 px), the pipeline board (1376 px) and a job's page (425 px; the "View all" button is cut off). All remain usable. Screenshots: `wp3/phone-users.jpg`, `wp3/phone-employees.jpg`, `wp3/phone-pipeline.jpg`, `wp3/phone-job.jpg` | the four pages | Give the tables and the board their own sideways scroll; let the job's buttons wrap |
+| B4 | A voucher shows its date as typed (`2026-12-07`) while every other date reads "7 Dec 2026" | voucher and form answer pages | Format date answers like other dates |
+| B5 | While clocked in on a day with no shift, the clock card shows a later day's shift under the heading "Planned shift" | `/attendance` | Say "Next shift" unless the shift is today's |
+| B6 | Users shows each person's last sign-in. For someone who belongs to two organisations, each one's admin sees the time of a sign-in that may have been to the other | `/users` | Decide whether that is acceptable; otherwise record the last sign-in per organisation |
+
+One more observation, not a fault in the application: the test site in a hidden browser panel does not finish
+loading its scripts, so the first forms of this pass were posted as plain forms. They worked (job, task, employee,
+shift, department). That is how B1 and B2 were found; both were then confirmed with the script loaded.
+
+### Not covered by WP3
+
+- Rows marked "Not run" above (5, 6, 9, 18) and "Opened only" (33).
+- Forged requests to Server Actions by a role that lacks the permission. The pages were refused; the actions were
+  reviewed in WP2 and are covered by the database tests, but were not attacked from the browser here.
+- An Employee opening another Employee's file by its address. Other people's record pages were refused; the file
+  addresses themselves were tried only signed out and from the second organisation.
+- An HR Manager account in the second organisation (the check used a Super Admin, which sees the most).
+- A production build. This was the development server; timings and the B1/B2 window differ there.
+- Real phones and other browsers. Phone width was emulated at 375 px in one browser.
+
+Test data left in the test database by this pass: job "WP3 Check Barista", form "WP3 check form", department
+"WP3 Check Dept", holiday 26 Dec "WP3 check holiday", employee TTC-WP3, account `wp3.invitee.20261207@example.test`
+(deactivated), task "WP3 check: count the till", voucher VCH-2026-0003, one leave request, one attendance correction
+and one shift for Priya Nair. The test applicant was removed.
