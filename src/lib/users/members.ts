@@ -44,7 +44,8 @@ export type Person = {
   role: RoleKey | null;
   status: "ACTIVE" | "SUSPENDED" | "INVITED";
   accountDisabled: boolean;
-  lastLoginAt: Date | null;
+  // Sign-ins to THIS organisation only (organization_members.last_sign_in_at), never the account-wide time.
+  lastSignInAt: Date | null;
   joinedAt: Date | null;
   isSelf: boolean;
   isOwner: boolean;
@@ -61,7 +62,8 @@ export async function listPeople(rawDb: Db, ctx: AuthContext): Promise<Person[]>
       id: true,
       status: true,
       joinedAt: true,
-      user: { select: { id: true, name: true, email: true, status: true, lastLoginAt: true } },
+      lastSignInAt: true,
+      user: { select: { id: true, name: true, email: true, status: true } },
       roles: { select: { role: { select: { key: true } } } },
     },
     orderBy: [{ user: { name: "asc" } }, { id: "asc" }],
@@ -76,7 +78,7 @@ export async function listPeople(rawDb: Db, ctx: AuthContext): Promise<Person[]>
       role: isRoleKey(key) ? key : null,
       status: r.status,
       accountDisabled: r.user.status !== "ACTIVE",
-      lastLoginAt: r.user.lastLoginAt,
+      lastSignInAt: r.lastSignInAt,
       joinedAt: r.joinedAt,
       isSelf: r.user.id === ctx.user.id,
       isOwner: r.user.id === org?.ownerUserId,

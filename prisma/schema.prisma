@@ -483,6 +483,9 @@ model OrganizationMember {
   status         MemberStatus @default(INVITED)
   invitedById    String?      @map("invited_by_id") @db.Uuid
   joinedAt       DateTime?    @map("joined_at") @db.Timestamptz(6)
+  // The last time a session of this person started in, or was moved to, THIS organisation. Written only by a
+  // database trigger on sessions; the application's account cannot change it.
+  lastSignInAt   DateTime?    @map("last_sign_in_at") @db.Timestamptz(6)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
