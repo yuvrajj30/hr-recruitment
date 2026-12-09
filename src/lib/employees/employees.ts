@@ -33,6 +33,8 @@ const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
 // Database refusals -> messages for people.
 function friendly(error: unknown): Error {
   const msg = String((error as Error)?.message ?? "") + JSON.stringify((error as { meta?: unknown })?.meta ?? "");
+  // Two changes at the same moment (e.g. marking someone as left while their shift is edited): nothing was saved.
+  if (/deadlock detected|could not serialize/i.test(msg)) return conflict("Someone else changed this at the same moment. Please try again.");
   if (/manager_loop/.test(msg)) return invalid("That manager reports (directly or indirectly) to this employee. Choose someone else.", { managerId: "This would create a reporting loop." });
   if (/manager_not_active/.test(msg)) return invalid("Check the highlighted fields.", { managerId: "Choose an active employee." });
   if (/employee_exited/.test(msg)) return conflict("This employee has left. Their record can no longer be changed.");

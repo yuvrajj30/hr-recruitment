@@ -2,8 +2,6 @@
 // DISPOSABLE test database only. As the app's restricted account through real session tokens (row-level security and
 // function rights apply), plus maintenance mode for the daily job. Plan: docs/superpowers/plans/2026-11-21-leave.md.
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db } from "@/lib/db";
@@ -146,6 +144,9 @@ describe.skipIf(!enabled)("leave (test database)", () => {
   };
   const req = async (id: unknown) => (await raw.query(`SELECT * FROM leave_requests WHERE id = $1`, [id])).rows[0];
   const year = () => Number(monday.slice(0, 4));
+  // A dated housekeeping run (grants, accruals, the 1 February close) for any day: the owner-only runner. The daily job's
+  // entry point refuses a date more than 3 days back (L8).
+  const housekeep = (day: string) => raw.query(`SELECT leave_housekeeping_run($1::date)`, [day]).then(() => undefined);
 
   // ---------------------------------------------------------------------------
   // Task 1: schema, rights, seeding
@@ -305,20 +306,20 @@ describe.skipIf(!enabled)("leave (test database)", () => {
       await configure("b", "EL", 12, "MONTHLY", 5);
       // A joiner on 10 March (counts March, since employed on the 15th): 10 of 12 months.
       await raw.query(`UPDATE employees SET joined_on = '2026-03-10' WHERE id = $1`, [b.e.emp]);
-      await ok("b", "maintenance", `SELECT app_leave_housekeeping('2026-03-20'::date)`);
+      await housekeep("2026-03-20");
       expect(await balance("b", "emp", "CL", 2026)).toBe(10);
       expect(await balance("b", "emp", "EL", 2026)).toBe(1); // March only
-      await ok("b", "maintenance", `SELECT app_leave_housekeeping('2026-03-21'::date)`); // idempotent
+      await housekeep("2026-03-21"); // idempotent
       expect(await balance("b", "emp", "CL", 2026)).toBe(10);
       expect(await balance("b", "emp", "EL", 2026)).toBe(1);
-      await ok("b", "maintenance", `SELECT app_leave_housekeeping('2026-11-01'::date)`);
+      await housekeep("2026-11-01");
       expect(await balance("b", "emp", "EL", 2026)).toBe(9); // March..November
       // Year close is tested for 2025 -> 2026 (p_today may only move back): a 2025 EL balance of 7, carry-over 5.
       await ok("b", "sa", `SELECT app_adjust_leave($1, $2, 2025, 7, 'Opening balance')`, [b.e.emp2, b.type.EL ?? (await typeIdCached("b", "EL"))]);
-      await ok("b", "maintenance", `SELECT app_leave_housekeeping('2026-02-01'::date)`);
+      await housekeep("2026-02-01");
       const close = (await raw.query(`SELECT year, kind, days::float AS d FROM leave_ledger WHERE employee_id = $1 AND leave_type_id = $2 AND kind IN ('CARRY_OVER','EXPIRED') ORDER BY year`, [b.e.emp2, b.type.EL])).rows;
       expect(close).toEqual([{ year: 2025, kind: "EXPIRED", d: -7 }, { year: 2026, kind: "CARRY_OVER", d: 5 }]);
-      await ok("b", "maintenance", `SELECT app_leave_housekeeping('2026-02-02'::date)`);
+      await housekeep("2026-02-02");
       expect((await raw.query(`SELECT count(*)::int n FROM leave_ledger WHERE employee_id = $1 AND kind IN ('CARRY_OVER','EXPIRED')`, [b.e.emp2])).rows[0].n).toBe(2);
       expect((await as("b", "hr", `SELECT app_leave_housekeeping(NULL)`)).error).toMatch(/permission denied for function app_leave_housekeeping/);
       expect((await as("b", "maintenance", `SELECT app_leave_housekeeping('2099-01-01'::date)`)).error).toMatch(/not allowed/);
@@ -446,10 +447,22 @@ describe.skipIf(!enabled)("leave (test database)", () => {
       expect((await shiftsOn(a.e.emp, tue)).map((s) => s.status)).toEqual(["PLANNED"]); // half day: kept
       await ok("a", "hr", `SELECT app_apply_standard_shifts()`);
       expect((await shiftsOn(a.e.emp, near)).map((s) => s.status)).toEqual(["CANCELLED"]); // not refilled
-      await ok("a", "emp", `SELECT app_cancel_leave($1, 'Plans changed')`, [r.rows[0]!.id]);
-      expect((await shiftsOn(a.e.emp, near)).map((s) => s.status)).toEqual(["CANCELLED", "PLANNED"]); // refilled at once
-      await ok("a", "hr", `SELECT app_apply_standard_shifts()`);
-      expect((await shiftsOn(a.e.emp, near)).map((s) => s.status)).toEqual(["CANCELLED", "PLANNED"]); // and only once
+      // L7: the cancel refills this employee's rota only. Someone whose standard now includes Sundays gains shifts from a
+      // whole-organisation fill, not from this cancel.
+      const othersPlanned = async () => Number((await raw.query(`SELECT count(*) AS n FROM shifts WHERE employee_id = $1 AND status = 'PLANNED'`, [a.e.nologin])).rows[0].n);
+      await raw.query(`UPDATE employee_shift_patterns SET work_days = '{1,2,3,4,5,6,7}' WHERE employee_id = $1`, [a.e.nologin]);
+      try {
+        const othersBefore = await othersPlanned();
+        await ok("a", "emp", `SELECT app_cancel_leave($1, 'Plans changed')`, [r.rows[0]!.id]);
+        expect((await shiftsOn(a.e.emp, near)).map((s) => s.status)).toEqual(["CANCELLED", "PLANNED"]); // refilled at once
+        expect(await othersPlanned()).toBe(othersBefore); // nobody else's rota was touched
+        await ok("a", "hr", `SELECT app_apply_standard_shifts()`);
+        expect((await shiftsOn(a.e.emp, near)).map((s) => s.status)).toEqual(["CANCELLED", "PLANNED"]); // and only once
+        expect(await othersPlanned()).toBeGreaterThan(othersBefore); // the whole-organisation fill does add them
+      } finally {
+        await raw.query(`UPDATE employee_shift_patterns SET work_days = '{1,2,3,4,5,6}' WHERE employee_id = $1`, [a.e.nologin]);
+        await ok("a", "hr", `SELECT app_apply_standard_shifts()`); // the Sunday shifts go again
+      }
     });
 
     it("keeps the shift on a holiday inside leave and brings cancelled shifts back as soon as HR cancels the leave", async () => {
@@ -587,7 +600,7 @@ describe.skipIf(!enabled)("leave (test database)", () => {
       await configure("a", "CO", 0, "NONE", 0);
       await typeIdCached("a", "CO");
       await adjust("a", "emp", "CO", 2025, 3);
-      await ok("a", "maintenance", `SELECT app_leave_housekeeping('2026-02-02'::date)`);
+      await housekeep("2026-02-02");
       expect(await balance("a", "emp", "CO", 2025)).toBe(0);
       expect(await balance("a", "emp", "CO", 2026)).toBe(3);
       const carry = (await raw.query(`SELECT days::float AS d FROM leave_ledger WHERE employee_id = $1 AND leave_type_id = $2 AND kind = 'CARRY_OVER' AND year = 2026`, [w.a.e.emp, w.a.type.CO])).rows;
@@ -689,7 +702,7 @@ describe.skipIf(!enabled)("leave (test database)", () => {
         await other.query(`SELECT set_config('app.mode', 'staff', true), set_config('app.session_token', $1, true)`, [await pgSessionToken(raw, a.user.sa, a.org)]);
         await other.query(`SELECT app_adjust_leave($1, $2, 2025, 4, 'Late correction')`, [a.e.nologin, el]);
         let closed = false;
-        const close = ok("a", "maintenance", `SELECT app_leave_housekeeping('2026-02-01'::date)`).then(() => { closed = true; });
+        const close = housekeep("2026-02-01").then(() => { closed = true; });
         await new Promise((r) => setTimeout(r, 1500));
         expect(closed, "the close must wait for the open adjustment").toBe(false);
         await other.query("COMMIT");
@@ -704,22 +717,127 @@ describe.skipIf(!enabled)("leave (test database)", () => {
       expect(rows).toEqual([{ year: 2025, kind: "EXPIRED", d: -7 }, { year: 2026, kind: "CARRY_OVER", d: 5 }]);
     });
 
-    it("the two functions are their earlier bodies plus only the marked blocks", async () => {
-      const body = (sql: string) => sql.match(/AS (\$[a-z_]*\$)([\s\S]*?)\1/)![2]!;
-      const norm = (t: string) => t.replace(/\s+/g, " ").trim();
-      const source = (dir: string, start: string) => {
-        const sql = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", dir, "migration.sql"), "utf8");
-        return sql.slice(sql.lastIndexOf(start));
-      };
-      const liveOf = async (sig: string) => (await raw.query(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [sig])).rows[0].d as string;
-      const own = /[ \t]*-- BEGIN own-balance change[\s\S]*?-- END own-balance change[^\n]*\n/;
-      const adjustLive = await liveOf("app_adjust_leave(uuid, uuid, integer, numeric, text)");
-      expect(adjustLive).toMatch(own);
-      expect(norm(body(adjustLive.replace(own, "")))).toBe(norm(body(source("20261123000100_leave_functions", `CREATE FUNCTION "app_adjust_leave"(`))));
-      const lock = /[ \t]*-- BEGIN year-close lock change[\s\S]*?-- END year-close lock change[^\n]*\n/;
-      const closeLive = await liveOf("app_leave_housekeeping(date)");
-      expect(closeLive).toMatch(lock);
-      expect(norm(body(closeLive.replace(lock, () => "          v_bal := e.bal;\n")))).toBe(norm(body(source("20261123000300_leave_review_fixes", `CREATE OR REPLACE FUNCTION "app_leave_housekeeping"(`))));
+    // The comparison of the changed leave functions with their applied bodies is in tests/db/leftovers-catalog.test.ts.
+  });
+
+  // ---------------------------------------------------------------------------
+  // Release-readiness leftovers, batch B (20261209000200 and 20261209000300)
+  // ---------------------------------------------------------------------------
+  describe("release-readiness leftovers", { timeout: 90_000 }, () => {
+    const realYear = async () => Number((await raw.query(`SELECT extract(year FROM (now() AT TIME ZONE $1))::int AS y`, [TZ])).rows[0].y);
+
+    it("approval refuses a leave type retired or unconfigured since the request was made; rejecting still works (L3)", async () => {
+      await configure("a", "CL", 12);
+      const cl = await typeIdCached("a", "CL");
+      await adjust("a", "emp2", "CL", year(), 2);
+      const r = await request("a", "emp2", "CL", d(44), d(44));
+      expect(r.error).toBeUndefined();
+      const id = r.rows[0]!.id;
+      try {
+        await raw.query(`UPDATE leave_types SET is_active = false WHERE id = $1`, [cl]);
+        expect((await as("a", "hr", `SELECT app_decide_leave($1, true, NULL)`, [id])).error).toMatch(/leave_type_inactive/);
+        await raw.query(`UPDATE leave_types SET is_active = true, configured = false WHERE id = $1`, [cl]);
+        expect((await as("a", "hr", `SELECT app_decide_leave($1, true, NULL)`, [id])).error).toMatch(/leave_type_not_configured/);
+      } finally {
+        await raw.query(`UPDATE leave_types SET is_active = true, configured = true WHERE id = $1`, [cl]);
+      }
+      expect((await req(id)).status).toBe("PENDING");
+      await ok("a", "hr", `SELECT app_decide_leave($1, false, 'Not this time')`, [id]);
+      expect((await req(id)).status).toBe("REJECTED");
+    });
+
+    it("days adjusted into a closed year go into the current year and say which year they were for (L4)", async () => {
+      const b = w.b;
+      const cur = await realYear();
+      await configure("b", "CL", 12);
+      const cl = await typeIdCached("b", "CL");
+      const credit = async (y: number) => Number((await raw.query(`SELECT leave_credit_year($1, $2, $3, $4) AS y`, [b.org, b.e.nologin, cl, y])).rows[0].y);
+      expect(await credit(cur)).toBe(cur);
+      expect(await credit(cur - 2)).toBe(cur); // before last year: closed
+      expect(await credit(cur - 1)).toBe(cur - 1); // last year, not yet closed for this person
+      await ok("b", "sa", `SELECT app_adjust_leave($1, $2, $3, 2, 'Late correction')`, [b.e.nologin, cl, cur - 2]);
+      expect(await balance("b", "nologin", "CL", cur - 2)).toBe(0);
+      const last = async () => (await raw.query(`SELECT year, reason FROM leave_ledger WHERE employee_id = $1 AND leave_type_id = $2 AND kind = 'ADJUSTMENT'
+        ORDER BY created_at DESC LIMIT 1`, [b.e.nologin, cl])).rows[0];
+      expect(await last()).toEqual({ year: cur, reason: `Late correction (for ${cur - 2})` });
+      // Last year before its close: stays there (the close then expires or carries it).
+      await ok("b", "sa", `SELECT app_adjust_leave($1, $2, $3, 1, 'Opening')`, [b.e.nologin, cl, cur - 1]);
+      expect(await last()).toEqual({ year: cur - 1, reason: "Opening" });
+      // Once the close has run for this person and type, last year is closed too.
+      await raw.query(`INSERT INTO leave_ledger (organization_id, employee_id, leave_type_id, year, kind, days, reason) VALUES ($1, $2, $3, $4, 'EXPIRED', -1, 'Year closed')`,
+        [b.org, b.e.nologin, cl, cur - 1]);
+      expect(await credit(cur - 1)).toBe(cur);
+      await ok("b", "sa", `SELECT app_adjust_leave($1, $2, $3, 1, 'After the close')`, [b.e.nologin, cl, cur - 1]);
+      expect(await last()).toEqual({ year: cur, reason: `After the close (for ${cur - 1})` });
+      expect(await balance("b", "nologin", "CL", cur - 1)).toBe(0);
+    });
+
+    it("the daily job refuses a test date more than 3 days back and writes nothing for it (L8)", async () => {
+      const rows = async () => Number((await raw.query(`SELECT count(*) AS n FROM leave_ledger WHERE organization_id = $1`, [w.b.org])).rows[0].n);
+      const before = await rows();
+      expect((await as("b", "maintenance", `SELECT app_leave_housekeeping('2020-03-20'::date)`)).error).toMatch(/not allowed/);
+      expect((await as("b", "maintenance", `SELECT app_leave_housekeeping((now() AT TIME ZONE 'UTC')::date - 4)`)).error).toMatch(/not allowed/);
+      expect(await rows()).toBe(before);
+      await ok("b", "maintenance", `SELECT app_leave_housekeeping((now() AT TIME ZONE 'UTC')::date - 3)`);
+      await ok("b", "maintenance", `SELECT app_leave_housekeeping(NULL)`);
+      expect((await as("b", "maintenance", `SELECT leave_housekeeping_run(NULL)`)).error).toMatch(/permission denied for function leave_housekeeping_run/);
+      expect((await as("b", "hr", `SELECT leave_housekeeping_run(NULL)`)).error).toMatch(/permission denied for function leave_housekeeping_run/);
+    });
+
+    it("the rota fill takes the employee before the shifts: an exit in progress makes it wait, not deadlock (A3)", async () => {
+      const b = w.b;
+      const E = b.e.emp2;
+      await ok("b", "hr", `SELECT app_apply_standard_shifts()`);
+      const planned = (await raw.query(`SELECT count(*)::int AS n FROM shifts WHERE employee_id = $1 AND source = 'STANDARD' AND NOT edited AND status = 'PLANNED' AND starts_at > now()`, [E])).rows[0].n;
+      expect(planned).toBeGreaterThan(0);
+      await raw.query(`UPDATE outlets SET opening_time = '09:00' WHERE id = $1`, [b.outlet]); // every morning standard shift must move
+      const exit = new Client({ connectionString: ownerUrl, options: "-c TimeZone=UTC" });
+      await exit.connect();
+      try {
+        // An exit in progress holds the employee row, then cancels the person's shifts (as guard_employee_status does).
+        await exit.query("BEGIN");
+        await exit.query(`UPDATE employees SET full_name = full_name WHERE id = $1`, [E]);
+        const fill = as("b", "maintenance", `SELECT app_generate_standard_shifts(14) AS n`);
+        await new Promise((r) => setTimeout(r, 1500));
+        const cancel = await exit.query(`UPDATE shifts SET status = 'CANCELLED', cancel_reason = 'Employee left' WHERE employee_id = $1 AND status = 'PLANNED' AND starts_at > now()`, [E])
+          .then(() => undefined, (e: Error) => e.message);
+        await exit.query("ROLLBACK");
+        const filled = await fill;
+        expect(cancel).toBeUndefined();
+        expect(filled.error).toBeUndefined();
+      } finally {
+        await exit.query("ROLLBACK").catch(() => undefined);
+        await exit.end();
+        await raw.query(`UPDATE outlets SET opening_time = '08:00' WHERE id = $1`, [b.outlet]);
+        await ok("b", "hr", `SELECT app_apply_standard_shifts()`);
+      }
+    });
+
+    it("an exit waits for the leave lock a year close in progress holds, before it gives days back (review of L4)", async () => {
+      const b = w.b;
+      const E = b.e.emp2;
+      const close = new Client({ connectionString: ownerUrl, options: "-c TimeZone=UTC" });
+      const exit = new Client({ connectionString: ownerUrl, options: "-c TimeZone=UTC" });
+      await close.connect();
+      await exit.connect();
+      try {
+        // The year close holds this person's leave lock (as leave_housekeeping_run does per employee).
+        await close.query("BEGIN");
+        await close.query(`SELECT pg_advisory_xact_lock(hashtextextended('leave:' || $1::text || ':' || $2::text, 0))`, [b.org, E]);
+        await exit.query("BEGIN");
+        let settled = false;
+        const leaving = exit.query(`UPDATE employees SET status = 'EXITED', exited_on = (now() AT TIME ZONE $2)::date WHERE id = $1`, [E, TZ])
+          .then(() => undefined, (e: Error) => e.message).finally(() => { settled = true; });
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(settled).toBe(false); // waiting for the close
+        await close.query("COMMIT");
+        expect(await leaving).toBeUndefined();
+      } finally {
+        await close.query("ROLLBACK").catch(() => undefined);
+        await exit.query("ROLLBACK").catch(() => undefined); // the exit is never kept
+        await close.end();
+        await exit.end();
+      }
     });
   });
 });

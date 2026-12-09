@@ -156,7 +156,8 @@ describe.skipIf(!enabled)("login throttling (test database)", () => {
       expect(await decide(newHash(), newIp(), t0)).toEqual({ blocked: false });
     });
     it("counts IPv6 addresses per /64, so rotating within one subscriber's block does not help", async () => {
-      const r = () => randomBytes(2).toString("hex");
+      // Four hex digits, never a leading 0: the stored block drops leading zeros (rate-address.ts), so "0abc" would be stored as "abc".
+      const r = () => (0x1000 + (randomBytes(2).readUInt16BE(0) % 0xf000)).toString(16);
       const block = `2001:db8:${r()}:${r()}`;
       ips.push(`${block}::/64`);
       for (let i = 0; i < 20; i += 1) {
