@@ -516,3 +516,88 @@ Test data left in the test database by this pass: job "WP3 Check Barista", form 
 "WP3 Check Dept", holiday 26 Dec "WP3 check holiday", employee TTC-WP3, account `wp3.invitee.20261207@example.test`
 (deactivated), task "WP3 check: count the till", voucher VCH-2026-0003, one leave request, one attendance correction
 and one shift for Priya Nair. The test applicant was removed.
+
+## WP4. Backup and restore drill (7 Dec 2026)
+
+Run on the TEST database only (`hr_recruitment_test`, 79 migrations) and the test file store, on the Windows PC.
+The real database and its backups were not read or touched. The throw-away copy
+`hr_recruitment_wp4_restore_test` was created and dropped with the owner's OK.
+
+**Result: a backup of the test database can be restored, and the restored copy is the same as its source, row for
+row. Two new Important findings (R1, R2): a restore brings back neither the rights on the database itself nor the
+planner statistics. Both are now steps in the runbook, `docs/runbooks/restore.md`. A third Important one (R3) was
+already known from WP2 and stays open.**
+
+### What a backup contains and where it goes
+
+| Script | What it writes | Where |
+| --- | --- | --- |
+| `scripts/ops/db-backup.cjs` | A full `pg_dump` of `hr_recruitment` in custom format, plus a `.sha256`. Written under a temporary name and renamed only after `pg_restore --list` could read it | `HR_BACKUP_DIR`, otherwise `hr-recruitment-backups` in the user's home folder |
+| `scripts/ops/storage-backup.cjs` | A full copy of the private file store with `manifest.json` (size and SHA-256 of every file) and its checksum; every copy is compared with its original | the same folder, `storage-private-<stamp>/` |
+| `scripts/ops/backup-daily.cjs` | Runs both; fails if either failed | - |
+| `scripts/ops/backup-status.cjs` | Says STALE when the newest verified dump or file copy is older than 26 hours or missing | reads the same folder |
+| `scripts/backup-expiry.ts` | Deletes backups older than the retention period (30 days), half-written leftovers after one day, and always keeps the newest verified dump and the newest verified file copy, each chosen on its own | the same folder |
+
+Not in a backup: the three database accounts with their passwords and time limits, the rights on the database
+itself, the planner statistics, the settings file, and the code. The runbook says where each comes from. Two of
+the accounts are created by files in `prisma/sql`; no file creates the owner account `hr_app`.
+
+### The drill
+
+`scripts/ops/restore-drill.cjs` (new, test databases only) does the same steps as the daily backup against the
+test database, restores into a new database, compares, and drops the copy. The existing backup and
+restore-verify scripts accept only the real database, so they were read, not run.
+
+| Step | Result | Time |
+| --- | --- | --- |
+| Database backup: `pg_dump`, checksum, readable | 1.1 MB, 85 tables | about 1 s |
+| File backup: copy and manifest | 6 files | under 1 s |
+| Restore into a new database | completed without error | 2 to 9 s |
+| Put back the rights on the database itself | 5 grants | under 1 s |
+| Refresh the planner statistics (`ANALYZE`) | done | 2 s |
+| Compare every table: row count and content | 85 tables, 3,117 rows, all the same | 1 to 2 s |
+| Compare structure and rights: migration history, 913 columns, 56 enum types, 486 functions, 82 triggers, 118 policies, row-level-security flags, 310 indexes, 427 constraints, extensions, 575 owners, default privileges, per-database settings, and the application accounts' rights on tables (177), columns (1,735), functions (332), the schema, the sequence and the database | all the same | under 1 s |
+| Files: copy against manifest and originals | 6 of 6 match | under 1 s |
+| `prisma migrate status` on the copy | 79 migrations, "Database schema is up to date" | 3 to 14 s |
+| Database test suite (`tests/db`) run against the copy | 53 files, 599 tests, all passing | under 3 minutes |
+| Drop the copy | done | under 1 s |
+
+Whole drill: 2 to 3 minutes (127 to 190 s) with the test suite. Without the test suite, 10 to 35 seconds. With today's amount of data the restore
+itself is a matter of seconds; what takes time in a real loss is finding the passwords and deciding, not the commands.
+
+### Findings
+
+| # | Rank | Finding | Where | Status |
+| --- | --- | --- | --- | --- |
+| R1 | **Important** | **A restored database has lost the rights on the database itself.** A dump of one database does not carry them. On the plain restore the application's accounts could create temporary tables again, which `20261116010000_security_hardening` took away because it is a route to a made-up Super Admin. Seen two ways: the comparison (`hr_runtime` and `hr_maintenance`: TEMPORARY false in the source, true in the copy) and two database tests failing on the copy. Nothing written down said to repeat that step, and `scripts/tz-ops/tz-restore-verify.cjs` does not compare it | `pg_dump` without `--create`; `scripts/ops/db-backup.cjs` | **Covered in writing, not practised as written**: runbook step 6 gives the four statements and a query that must show false for both accounts. The drill copies the rights from the source instead of running those statements, and compares the result; with that, both tests pass on the copy. Nothing automatic catches a skipped step: `db:verify-extra` only prints a note about temporary tables and passes (`scripts/verify-db-extra.ts`). Making it fail is a small open follow-up |
+| R2 | **Important** | **A restored database has no planner statistics and can be much slower.** Of three runs of the database tests on a copy without `ANALYZE`, one took 2 minutes, one 18 minutes with 3 tests timing out, and one 104 minutes with 19 failing; the PC was also short of memory in the slow runs. With `ANALYZE` after the restore: under 3 minutes, all passing, on every run. These runs were not a controlled measurement, so how much of the slowness was the missing statistics and how much the memory is not known; `ANALYZE` after a restore is standard practice and costs 2 seconds | `pg_restore` | **Covered**: runbook step 6 and a step in the drill |
+| R3 | Important (known: S1, S2) | Backups are not encrypted and stay on the machine that holds the database | WP2 | Open. The server version on `m7/server-setup` (owner-only files, an encrypted off-server copy) is written but uncommitted and has never run |
+| R4 | Minor | The database accounts, their passwords and time limits, and the settings file are in no backup | - | Recorded in the runbook. The owner needs them in a password manager |
+| R5 | Minor | The dump and the file copy are taken one after the other while the application runs, and `backup-status` picks the newest of each on its own. A file uploaded between the two is in one and not the other | `scripts/ops/backup-daily.cjs`, `backup-status.cjs` | Open. Small window; the runbook says to take both from the same run |
+| R6 | Minor | Nothing checks that every file the database points to is in the file copy. On the test database 14 of 19 are not, which is expected there (rows made by automated tests whose files never existed). The number for the real store is not known | `scripts/ops/storage-backup.cjs` | Open. The drill prints the count; the daily backup could do the same |
+| R7 | Minor | The backup and restore-verify scripts look for `pg_dump.exe` and `pg_restore.exe` under `C:\Program Files` and so run on Windows only | `scripts/ops/db-backup.cjs`, `scripts/tz-ops/tz-restore-verify.cjs` | Open for WP8. The drill script is written to find the tools on either system; it has run on Windows only |
+
+Two differences that are not faults: a restored CHECK rule is printed back with fewer brackets (same rule; the
+comparison leaves brackets out for the 131 CHECK rules only, and compares every other constraint exactly), and the
+first run of the drill stopped on a mistake in its own comparison query, which was fixed.
+
+Limits of the drill's comparison: because brackets are left out, a change in how a CHECK rule groups AND and OR
+would not be seen by the comparison (the table contents and the database tests on the copy cover that); rights are
+compared for `hr_runtime`, `hr_maintenance` and PUBLIC, not for other accounts.
+
+The three WP4 files were reviewed independently before the commit. The review found two wrong statements in the
+first draft of the runbook (that `db:verify-extra` fails when step 6 is skipped, and that the role files create all
+three accounts) and gaps in the drill script; all were corrected and the drill was run again.
+
+### Not covered by WP4
+
+- A backup of the real database, or a restore of one. By rule this pass used test data only.
+- A restore onto another machine or another PostgreSQL version, where the accounts do not exist yet (runbook step 4
+  is written from the files, not practised).
+- The hosted Linux server and the off-server copy. This drill proves the method on the PC; the first run on the
+  server is the WP8 rehearsal.
+- The time with real amounts of data. The test database is about 1 MB.
+- Most of the runbook as written. The drill practised the restore command (step 5), `ANALYZE` (step 6) and the
+  comparison. Not acted out: picking a pair and checking its checksum with the runbook's commands (steps 1, 2),
+  moving the broken database and files aside (3, 7), the four rights statements of step 6 as typed (the drill
+  copies the rights from the source), the verify scripts (8), and starting the application (9 to 11).
