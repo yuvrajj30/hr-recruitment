@@ -109,7 +109,8 @@ Each asks for that account's password. Type it; do not put it on the command lin
           has_database_privilege('hr_maintenance', 'hr_recruitment', 'TEMPORARY');
    ```
 
-   Nothing else checks this for you: `npm run db:verify-extra` only prints a note about it and still passes.
+   `npm run db:verify-extra` (step 8) checks the same and fails if PUBLIC or either account can still create
+   temporary tables.
 7. **Put the files back.** The file store is `storage\private` in the project folder, unless `FILE_STORAGE_DIR` in
    `.env` points somewhere else; `<store>` stands for it. Rename `<store>` to `<store>-broken-<date>`, copy
    `<files>\private` to `<store>`, then check every file against the manifest:
@@ -125,7 +126,7 @@ Each asks for that account's password. Type it; do not put it on the command lin
 8. **Check the result before anyone signs in:**
    - `npx prisma migrate status` says "Database schema is up to date!".
    - `npm run db:verify-roles` and `npm run db:verify-extra` pass. Both also need the test database settings in
-     `.env.test`. They do not replace the check in step 6.
+     `.env.test`.
 9. **Start the application.** Sign in, open one candidate's resume and one voucher receipt, and look at the newest
    records: they tell you the moment the backup was taken.
 10. **Tell people what is lost:** everything entered after that moment. Anyone invited after it must be invited again.
@@ -139,7 +140,7 @@ Each asks for that account's password. Type it; do not put it on the command lin
 | The rename in step 3 says the database "is being accessed by other users" | Something is still connected | Stop the application and both scheduled tasks, close other `psql` windows, try again |
 | `pg_restore` stops with "role ... does not exist" | Step 4 was skipped | Create the accounts, drop the half-restored database, repeat step 5 |
 | `pg_restore` stops with "already exists" | The database was not empty | Drop it and repeat step 5 with a new empty one |
-| The check in step 6 shows `t` | The four rights statements were not run, or not as the owner | Run step 6 again as `hr_app` |
+| The check in step 6 shows `t`, or `db:verify-extra` fails on temporary tables | The four rights statements were not run, or not as the owner | Run step 6 again as `hr_app` |
 | The application is very slow after a restore | `ANALYZE` was not run | Run `ANALYZE;` as `hr_app` |
 | A resume opens as "not found" | The file was uploaded after the file backup, or the dump and the file folder are not a pair | Check the pair; otherwise the file is lost |
 
