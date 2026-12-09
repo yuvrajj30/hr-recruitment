@@ -18,7 +18,8 @@
     "privacy:retention": "tsx --conditions=react-server scripts/privacy-retention.ts",
     "backup:expiry": "tsx scripts/backup-expiry.ts",
     "backup:daily": "node scripts/ops/backup-daily.cjs",
-    "backup:status": "node scripts/ops/backup-status.cjs"
+    "backup:status": "node scripts/ops/backup-status.cjs",
+    "health:check": "node scripts/ops/health-check.cjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
