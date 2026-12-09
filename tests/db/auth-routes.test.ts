@@ -227,8 +227,23 @@ describe.skipIf(!enabled)("auth endpoints (test database)", () => {
         expect((await handleLogin(post("/api/auth/login", { email: f.email, password: "Wrong-Password-1" }), rt)).status).toBe(401);
       }
       clock.now = at(5000);
-      const res = await handleLogin(post("/api/auth/login", { email: f.email, password: PASSWORD }), rt); // right password
+      const written: string[] = [];
+      const spy = vi.spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => {
+        written.push(String(chunk));
+        return true;
+      });
+      let res: Response;
+      try {
+        res = await handleLogin(post("/api/auth/login", { email: f.email, password: PASSWORD }), rt); // right password
+      } finally {
+        spy.mockRestore();
+      }
       expect(res.status).toBe(429);
+      // A refused sign-in is visible in the app's log (WP5), without the address or anything else about the person.
+      const line = written.find((l) => l.includes('"auth.login_throttled"'));
+      expect(line).toBeDefined();
+      expect(line).not.toContain(f.email);
+      expect(line).not.toContain(PASSWORD);
       const body = await json(res);
       expect(body).toEqual({ error: "too_many_attempts", retryAfterSeconds: 895 });
       expect(res.headers.get("retry-after")).toBe("895");
@@ -376,7 +391,20 @@ describe.skipIf(!enabled)("auth endpoints (test database)", () => {
       const first = handleLogin(post("/api/auth/login", { email: f.email, password: PASSWORD }), rt);
       await firstIsRunning;
 
-      const refused = await handleLogin(post("/api/auth/login", { email: f.email, password: PASSWORD }), rt);
+      const written: string[] = [];
+      const spy = vi.spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => {
+        written.push(String(chunk));
+        return true;
+      });
+      let refused: Response;
+      try {
+        refused = await handleLogin(post("/api/auth/login", { email: f.email, password: PASSWORD }), rt);
+      } finally {
+        spy.mockRestore();
+      }
+      const line = written.find((l) => l.includes('"auth.login_busy"'));
+      expect(line).toBeDefined();
+      expect(line).not.toContain(f.email);
       expect(refused.status).toBe(503);
       expect(await refused.text()).toBe('{"error":"server_busy"}');
       expect(refused.headers.get("retry-after")).toBe("3");

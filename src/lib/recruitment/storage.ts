@@ -96,8 +96,9 @@ export function createLocalStorage(rootDir: string): FileStorage {
 
 // Where files live. FILE_STORAGE_DIR can point somewhere else (for example a mounted volume in production);
 // by default it is `storage/private` inside the project, which is kept out of git.
+export const fileStorageDir = (): string => process.env.FILE_STORAGE_DIR?.trim() || path.join(process.cwd(), "storage", "private");
 const globalForStorage = globalThis as unknown as { __hrStorage?: FileStorage };
 export function getFileStorage(): FileStorage {
-  globalForStorage.__hrStorage ??= createLocalStorage(process.env.FILE_STORAGE_DIR?.trim() || path.join(process.cwd(), "storage", "private"));
+  globalForStorage.__hrStorage ??= createLocalStorage(fileStorageDir());
   return globalForStorage.__hrStorage;
 }

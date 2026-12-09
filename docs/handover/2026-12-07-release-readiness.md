@@ -601,3 +601,90 @@ three accounts) and gaps in the drill script; all were corrected and the drill w
   comparison. Not acted out: picking a pair and checking its checksum with the runbook's commands (steps 1, 2),
   moving the broken database and files aside (3, 7), the four rights statements of step 6 as typed (the drill
   copies the rights from the source), the verify scripts (8), and starting the application (9 to 11).
+
+## WP5. Monitoring: is a failure noticed? (9 Dec 2026)
+
+Read-only survey of the code, the PC's scheduled tasks and the uncommitted Linux set-up (`m7/server-setup`), checked
+by a second reader; then the smallest fixes, built and tested on the TEST database. Nothing was run against the real
+database or the PC's scheduled tasks.
+
+**Result: before WP5 only a failed housekeeping run raised an alert by itself. Now the daily job also asks the running
+app whether it can serve people (database, time zone, file folder) and checks free disk space, with the same popup
+and STATUS file. A failure was triggered on purpose and seen. Several signals need the hosted server and are
+listed for WP8.**
+
+### What tells the owner today
+
+| Signal | What triggers it | Who sees it, and when |
+| --- | --- | --- |
+| Popup and `STATUS-<job>.txt` (PC, `scripts/ops/run-scheduled-job.ps1`) | A step of the daily job (10:00) or the sign-in check fails | The owner, on screen, only while signed in to Windows; the popup closes after an hour. A failed daily run is repeated at every sign-in until a daily run succeeds |
+| Monthly step logs (`%USERPROFILE%\hr-recruitment-logs`) | Every run | Only someone who opens them |
+| `backup:status` | Newest verified backup older than 26 hours | Through the popup; the only check that notices a job that never ran |
+| The app's log (`src/lib/security/logger.ts`) | Errors and warnings, as JSON lines | Standard output only: on the PC whatever window started the app, on the server the journal. Nothing counts or forwards it |
+| The audit log | Sign-ins, changes, invitation email failures | Super Admin only, and no page reads it |
+| Server set-up (uncommitted): `HR_ALERT_PING_URL` | The daily job pings a monitor, or `/fail` | Only if a monitoring service is chosen and the address set; empty in the example |
+
+### Failures and their signals
+
+| Failure | Signal now | Status |
+| --- | --- | --- |
+| App down or crash-looping | `npm run health:check` in the daily job: no answer from `/api/health` -> FAILED, popup | **Fixed (PC).** Server: point the outside uptime check at `/api/health` instead of `/login` (which is fixed content and stays green when the database is down), and add `OnFailure=` to the units (WP8) |
+| Database unreachable, or the runtime account refused | `/api/health` answers 503 `unavailable`; the log names `database` | **Fixed.** The check runs one query that reads no table, as `hr_runtime` in the public context |
+| Connection not in UTC (timestamps shifted by the zone's offset) | `/api/health` 503; the log names `time_zone`. UTC is required in production and whenever `DB_SESSION_TIME_ZONE=UTC` | **Fixed** |
+| File folder missing or not writable (resumes, uploads) | `/api/health` 503; the log names `file_store` | **Fixed.** This is the failure triggered on purpose. A missing folder is reported on purpose (an unmounted volume must not pass); the server guide creates it at set-up, and a new PC install must create `storage/private` before the check passes |
+| Disk nearly full | `health:check`: FAILED below 10% or 2 GB free where the project, the file store and the backups live; in the daily job and at sign-in | **Fixed (PC).** Server job to call the same script (WP8) |
+| Housekeeping did not run, or failed | Popup, `STATUS-<job>.txt`, `backup:status` (existed) | Covered on the PC. Server: only the heartbeat monitor, still to be chosen (WP8) |
+| Sign-in attacks | `auth.login_throttled` and `auth.login_busy` in the app's log (new; no address, no email) | **Partly.** Logged, not counted or alerted; failed sign-ins are still not audited. Counting needs the server's log tools (WP8) |
+| Repeated server errors | `*.action_failed`, `auth.route_failed`, Next.js's own error lines in the log | **Open (WP8).** Logged one by one, never counted |
+| Invitation email failing | The inviter sees it; an `invitation.email_failed` audit row | **Open, Minor.** The owner is not told |
+| Certificate or domain expiry (server) | None | **Open (WP8):** the monitoring service's certificate warning and the registrar's auto-renew; no code |
+| Clock drift | None | **Open (WP8):** time sync on the server |
+| A housekeeping feature reports "not installed" and the run still says OK | None | **Open, Minor** |
+| A completely full disk stops the job from writing its own status (server `run-job.cjs`) | None | **Open (WP8)**; the disk check now warns well before that point |
+
+### What was built
+
+- `GET /api/health` (`src/app/api/health/route.ts`, checks in `src/lib/ops/health.ts`). It answers only
+  `{"status":"ok"}`, `{"status":"unavailable"}` or `{"status":"busy"}`, never cached. It reads no cookie and
+  touches no session. Its one query runs through a context-bound client. At most two checks run at once per process,
+  and a place is held until the database query has really ended (at most 35 s), so a hanging database cannot pile
+  them up.
+  The reason for a failure goes to the log as `health.check_failed`.
+- `npm run health:check` (`scripts/ops/health-check.cjs`): asks `/api/health` (`HR_HEALTH_URL`, otherwise `APP_ORIGIN`)
+  and measures free disk space. It prints an address without its password, and changes nothing.
+- `scripts/ops/run-scheduled-job.ps1`: the daily job ends with `health`; the sign-in check adds `disk` (not the
+  app, which may not be started yet at sign-in). On the PC this takes effect only when the main checkout is
+  updated. From then on, **if the app is not running at 10:00, the daily popup says so.**
+- Two log lines for refused sign-ins, and the development request log no longer prints `/invite/<token>` addresses.
+
+### Triggered on purpose
+
+On the test site (TEST database), the file folder `storage/test-private` was moved aside for a moment:
+`/api/health` answered 503 `{"status":"unavailable"}`, `node scripts/ops/health-check.cjs --only app` printed `FAILED app: HTTP 503`
+and exited 1, and the site's log showed `{"level":"warn","event":"health.check_failed","problems":["file_store"]}`.
+With the folder back, both said OK. The popup itself was not shown, because the job runner also runs the real
+database's housekeeping; it uses the same exit code as every other step.
+
+### Does the log ever contain secrets or candidate data?
+
+The app's own log lines are clean: all of them pass only event names, error names and codes, ids and counts, and
+the logger hides sensitive field names and token-like text. Three gaps outside the app's own lines:
+
+| # | Rank | Finding | Status |
+| --- | --- | --- | --- |
+| G1 | Important (server) | PostgreSQL's own log records the clashing value of a unique-key error, for example an email address when an invitation or account already exists. The app catches these on purpose, so they happen in normal use | Open (WP8): set `log_error_verbosity = terse` (or `log_min_error_statement = panic`) on the server, and keep that log owner-only |
+| G2 | Minor | Next.js writes an error a page, layout or Server Action does not catch to standard output in full (message and stack), outside the logger. A database error message can contain a value | Open. An `onRequestError` hook could log a redacted line instead; Next.js still prints its own |
+| G3 | Minor | `/invite/<token>` addresses in the development request log and the server's Caddy error log | Development log **fixed**; Caddy filter on `m7/server-setup` to add `/invite/` (WP8) |
+
+The change was reviewed independently from two sides, with each finding checked by a further reader. Confirmed, both
+Minor: a connection that hangs without failing could hold a place for ever (fixed: at most 35 s), and a new install
+reports the missing file folder (kept, documented above). Not confirmed: log flooding through the endpoint (no worse
+than any public route) and the daily popup when the app is down (intended).
+
+### Not covered by WP5
+
+- Anything on the hosted server: nothing has run there yet. The server items above are WP8 work.
+- Counting log lines, and sending an alert anywhere but the PC's screen. Both need the server and a monitoring
+  service.
+- The real database and the PC's scheduled tasks: not run. The new steps reach the PC only when its main checkout is
+  updated.

@@ -81,6 +81,8 @@ export async function handleLogin(request: Request, rt: AuthRuntime): Promise<Re
   // here, before any database or password work, so a flood stays cheap.
   const release = rt.loginGate.tryEnter();
   if (!release) {
+    // Seen in the app's log, so a flood of sign-ins is noticed (WP5). Nothing about the person or the address.
+    logger.warn("auth.login_busy", {});
     return errorResponse("server_busy", 503, { headers: { "retry-after": String(LOGIN_LIMITS.busyRetryAfterSeconds) } });
   }
 
@@ -107,6 +109,8 @@ export async function handleLogin(request: Request, rt: AuthRuntime): Promise<Re
 
   if (!result.ok) {
     if (result.reason === "throttled") {
+      // Seen in the app's log, so repeated guessing is noticed (WP5). Nothing about the person or the address.
+      logger.warn("auth.login_throttled", { retryAfterSeconds: result.retryAfterSeconds });
       return errorResponse("too_many_attempts", 429, {
         headers: { "retry-after": String(result.retryAfterSeconds) },
         extra: { retryAfterSeconds: result.retryAfterSeconds },

@@ -9,12 +9,15 @@
 #                                              each verified; people removed in step 1 are not in it
 #          3. npm run backup:expiry -- --apply deletes backups older than 30 days (the newest verified pair stays)
 #          4. npm run backup:status           checks the newest verified backups are less than 26 hours old
-# check  only step 4 (run at sign-in, so backups that never ran are noticed too)
-# The single steps can also be run on their own: -Job retention | backup | backup-expiry.
+#          5. npm run health:check            asks the running app's /api/health (app, database, time zone, file
+#                                              folder) and checks free disk space
+# check  step 4 and the disk-space part of step 5 (run at sign-in, so backups that never ran are noticed too; the
+#        app is not asked then, because it may not have been started yet)
+# The single steps can also be run on their own: -Job retention | backup | backup-expiry | health.
 # The jobs print only counts and backup file names, never candidate names or emails.
-# Logs: %USERPROFILE%\hr-recruitment-logs\<step>-<yyyy-MM>.log; last result: %USERPROFILE%\hr-recruitment-logs\STATUS.txt
+# Logs: %USERPROFILE%\hr-recruitment-logs\<step>-<yyyy-MM>.log; last result: %USERPROFILE%\hr-recruitment-logs\STATUS-<job>.txt
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('daily', 'check', 'retention', 'backup', 'backup-expiry')][string]$Job
+  [Parameter(Mandatory = $true)][ValidateSet('daily', 'check', 'retention', 'backup', 'backup-expiry', 'health')][string]$Job
 )
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -30,9 +33,12 @@ $steps = @{
   'backup' = @('run', 'backup:daily')
   'backup-expiry' = @('run', 'backup:expiry', '--', '--apply')
   'check' = @('run', 'backup:status')
+  'health' = @('run', 'health:check')
+  'disk' = @('run', 'health:check', '--', '--only', 'disk')
 }
 $order = switch ($Job) {
-  'daily' { @('retention', 'backup', 'backup-expiry', 'check') }
+  'daily' { @('retention', 'backup', 'backup-expiry', 'check', 'health') }
+  'check' { @('check', 'disk') }
   default { @($Job) }
 }
 
