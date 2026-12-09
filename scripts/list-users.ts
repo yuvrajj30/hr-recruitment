@@ -21,6 +21,9 @@ async function main() {
   const client = new Client({ connectionString: url });
   await client.connect();
   try {
+    // Say which database this is before listing anything (release-readiness S11).
+    const { rows: [where] } = await client.query<{ database: string }>(`SELECT current_database() AS "database"`);
+    console.log(`Database: ${where?.database ?? "unknown"}`);
     const { rows } = await client.query<Row>(`
       SELECT u.email, u.name, u.status::text AS status, u.is_platform_admin,
              (u.password_hash IS NOT NULL) AS has_password,

@@ -30,11 +30,11 @@ const templateIdOf = (formData: FormData): string | null => {
 
 export async function createTemplateAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const values = detailValues(formData);
-  const parsed = parseTemplateInput(values);
-  if (!parsed.ok) return invalidFields(parsed.errors, values);
   let id: string;
   try {
     const { ctx, deps } = await signedInAction();
+    const parsed = parseTemplateInput(values);
+    if (!parsed.ok) return invalidFields(parsed.errors, values);
     id = await createTemplate(deps, ctx, parsed.value);
   } catch (error) {
     return actionFailure(error, "form.create", values);
@@ -46,11 +46,11 @@ export async function updateTemplateAction(prev: FormState, formData: FormData):
   const id = templateIdOf(formData);
   if (!id) return NOT_POSSIBLE;
   const values = detailValues(formData);
-  // The purpose never changes; it is sent back with the form only so the same checks apply.
-  const parsed = parseTemplateInput(values);
-  if (!parsed.ok) return invalidFields(parsed.errors, values);
   try {
     const { ctx, deps } = await signedInAction();
+    // The purpose never changes; it is sent back with the form only so the same checks apply.
+    const parsed = parseTemplateInput(values);
+    if (!parsed.ok) return invalidFields(parsed.errors, values);
     const { title, description, starter, subject, review } = parsed.value;
     await updateTemplate(deps, ctx, id, { title, description, starter, subject, review });
   } catch (error) {

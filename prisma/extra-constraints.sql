@@ -1,6 +1,11 @@
 -- ============================================================================
+-- HISTORICAL. DO NOT RUN. Nothing applies or checks this file.
+-- It is a copy of what was appended to the first migration (20261113081530_init) when the project started. The live
+-- rules are in prisma/migrations/, and later migrations changed several of them: two functions here are out of date,
+-- and running this file would undo the candidate-privacy rule on history rows (release-readiness F6). Kept only as a
+-- record of the first version.
+-- ============================================================================
 -- Extra database rules that Prisma's schema language cannot express (v2).
--- These are appended to the first migration (see setup instructions).
 -- ============================================================================
 
 -- 1. Prevent duplicate scheduling: only one non-cancelled interview per round

@@ -75,6 +75,10 @@ describe("candidate screening forms", () => {
     expect(rateAddress("2001:DB8:1:2:ffff:1:2:3")).toBe("2001:db8:1:2::/64");
     expect(rateAddress("2001:db8::1")).toBe("2001:db8:0:0::/64");
     expect(rateAddress("::ffff:203.0.113.7")).toBe("203.0.113.7");
+    expect(rateAddress("::ffff:cb00:7107")).toBe("203.0.113.7"); // the same address in hex
+    expect(rateAddress("0:0:0:0:0:ffff:cb00:7107")).toBe("203.0.113.7");
+    expect(rateAddress("1:0:0:0:0:ffff:cb00:7107")).toBe("1:0:0:0::/64"); // a real IPv6 address
+    expect(rateAddress("::ffff:1:2:3")).toBe("0:0:0:0::/64"); // not a mapped IPv4 address
     expect(rateAddress(null)).toBeNull();
   });
 

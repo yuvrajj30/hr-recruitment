@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { publicApplyDb } from "@/lib/db-context";
+import { rateAddress } from "@/lib/security/rate-address";
 import { hashIdentifier, safeEqual } from "@/lib/security/tokens";
 
 // Protection for the public application form, which anyone on the internet can reach.
@@ -77,7 +78,8 @@ export const PUBLIC_APPLY_LIMITS = {
 // the email. Different prefixes keep an address and an email from ever sharing a key.
 export function applyRateKeys(secret: string, input: { ipAddress: string | null; email: string }): { addressHash: string | null; emailHash: string } {
   return {
-    addressHash: input.ipAddress ? hashIdentifier(`apply-address:${input.ipAddress}`, secret) : null,
+    // IPv6 counted per /64, as the screening link does.
+    addressHash: input.ipAddress ? hashIdentifier(`apply-address:${rateAddress(input.ipAddress)}`, secret) : null,
     emailHash: hashIdentifier(`apply-email:${input.email}`, secret),
   };
 }

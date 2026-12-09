@@ -92,4 +92,9 @@ async function main() {
   console.log(failed === 0 ? `\nAll ${rows.length} checks passed.` : `\n${failed} of ${rows.length} checks FAILED.`);
   process.exit(failed === 0 ? 0 : 1);
 }
-main().catch((e) => { console.error("Verification could not run:", e.message); process.exit(2); });
+// The error name and code only: a driver message can hold the host and the account name (release-readiness S15).
+main().catch((e) => {
+  const ours = /must (both )?be set|does not point at/.test(String(e?.message)); // the script's own messages hold no secret
+  console.error(ours ? e.message : `Verification could not run (${e?.name ?? "Error"}${e?.code ? `, ${e.code}` : ""}).`);
+  process.exit(2);
+});

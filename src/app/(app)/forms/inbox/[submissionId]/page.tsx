@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { PurposeBadge } from "@/components/forms/form-bits";
 import { AnswersView, SubmissionBadge } from "@/components/forms/internal-bits";
 import { CancelFormButton, FillForm } from "@/components/forms/internal-forms";
+import { NoAccess } from "@/components/recruitment/job-bits";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -32,6 +33,15 @@ async function FillContent({ params, searchParams }: {
   const { submissionId } = await params;
   const auth = await getCurrentAuth();
   if (!auth) redirect(`/login?next=${encodeURIComponent(`/forms/inbox/${submissionId}`)}&reason=expired`);
+  // The same permissions submissionDetail asks for, checked here so the answer is "no access", not the error page.
+  if (!auth.permissions.has("self:form") && !auth.permissions.has("form:review")) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Form" />
+        <NoAccess what="fill in or review forms" />
+      </div>
+    );
+  }
   let s: SubmissionDetail | null = null;
   try {
     s = await submissionDetail(getAuthRuntime().db, auth, submissionId);

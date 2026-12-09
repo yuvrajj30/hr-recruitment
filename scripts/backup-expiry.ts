@@ -21,6 +21,10 @@ type Entry = { name: string; full: string; mtime: Date; dir: boolean; verified?:
 
 const PARTIAL_MAX_DAYS = 1;
 
+// The job runs once a day, so an item is deleted up to a day after it passes the cut-off. Cutting off one day early
+// keeps every backup within the BACKUP_RETENTION_DAYS the privacy notice promises (release-readiness S8).
+export const DELETE_AFTER_DAYS = BACKUP_RETENTION_DAYS - 1;
+
 export function expiredBackups(entries: Entry[], now: Date, retentionDays: number): Entry[] {
   const cutoff = now.getTime() - retentionDays * 86_400_000;
   const partialCutoff = now.getTime() - PARTIAL_MAX_DAYS * 86_400_000;
@@ -45,9 +49,9 @@ function main() {
     const isDir = st.isDirectory();
     return { name, full, mtime: st.mtime, dir: isDir, verified: isDir && existsSync(path.join(full, "manifest.json.sha256")) };
   });
-  const expired = expiredBackups(entries, new Date(), BACKUP_RETENTION_DAYS);
+  const expired = expiredBackups(entries, new Date(), DELETE_AFTER_DAYS);
   if (expired.length === 0) {
-    console.log(`Nothing in ${dir} is older than ${BACKUP_RETENTION_DAYS} days.`);
+    console.log(`Nothing in ${dir} is older than ${DELETE_AFTER_DAYS} days.`);
     return;
   }
   for (const e of expired) {

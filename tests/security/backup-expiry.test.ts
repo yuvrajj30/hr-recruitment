@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { expiredBackups } from "../../scripts/backup-expiry";
+import { DELETE_AFTER_DAYS, expiredBackups } from "../../scripts/backup-expiry";
+import { BACKUP_RETENTION_DAYS } from "../../src/lib/recruitment/privacy-rules";
 
 const now = new Date("2026-12-20T12:00:00Z");
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
@@ -48,5 +49,11 @@ describe("backup expiry", () => {
 
   it("expires nothing inside the retention period", () => {
     expect(expiredBackups([...dump("a", 29), dir("storage-private-x", 29)], now, 30)).toEqual([]);
+  });
+
+  it("the daily job cuts off a day early, so a backup is gone within the promised period (S8)", () => {
+    expect(DELETE_AFTER_DAYS).toBe(BACKUP_RETENTION_DAYS - 1);
+    // Just past the cut-off: deleted today, a day before the promised period ends.
+    expect(names(expiredBackups([...dump("a", 29.1), ...dump("b", 1)], now, DELETE_AFTER_DAYS))).toEqual(["a.dump", "a.dump.sha256"]);
   });
 });

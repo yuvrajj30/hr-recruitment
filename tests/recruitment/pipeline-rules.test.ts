@@ -169,6 +169,11 @@ describe("public form protection", () => {
     expect(applyRateKeys(secret, { ipAddress: "203.0.113.5", email: "a@x.test" }).emailHash).toBe(k.emailHash); // case-insensitive
     expect(applyRateKeys("y".repeat(32), { ipAddress: "203.0.113.5", email: "a@x.test" }).emailHash).not.toBe(k.emailHash); // keyed
     expect(applyRateKeys(secret, { ipAddress: null, email: "a@x.test" }).addressHash).toBeNull();
+    // IPv6 is counted per /64; IPv4 stays whole.
+    const six = (ip: string) => applyRateKeys(secret, { ipAddress: ip, email: "a@x.test" }).addressHash;
+    expect(six("2001:db8:1:2::1")).toBe(six("2001:db8:1:2:ffff:1:2:3"));
+    expect(six("2001:db8:1:3::1")).not.toBe(six("2001:db8:1:2::1"));
+    expect(six("203.0.113.5")).not.toBe(six("203.0.113.6"));
     // An address and an email never share a key.
     expect(applyRateKeys(secret, { ipAddress: "a@x.test", email: "a@x.test" }).addressHash).not.toBe(k.emailHash);
   });

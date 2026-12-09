@@ -25,7 +25,7 @@ Made every day at 10:00 by the scheduled task "CafeOS daily housekeeping" (`npm 
 their stamps differ by a few seconds. A backup is only complete as a **pair**: the dump and the file folder whose
 stamps carry the same date and are less than a few minutes apart.
 
-Backups older than 30 days are deleted (`npm run backup:expiry`), except the newest verified dump and the newest
+Backups are deleted after 29 days, so none outlives the 30 days the privacy notice promises (`npm run backup:expiry`), except the newest verified dump and the newest
 verified file folder.
 
 ## What a backup does NOT hold
