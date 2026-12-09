@@ -164,7 +164,18 @@ describe.skipIf(!enabled)("guard triggers and a foreign organisation (test datab
       ["guard_employee_status", "20261123000100_leave_functions"],
     ];
     for (const [name, dir] of sources) {
-      const live = (await raw.query(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [`${name}()`])).rows[0].d as string;
+      let live = (await raw.query(`SELECT pg_get_functiondef($1::regprocedure) AS d`, [`${name}()`])).rows[0].d as string;
+      if (name === "guard_employee_status") {
+        // 20261209000300_leave_batch_b changed one marked line (restored days of a closed year go to the current year) and
+        // 20261209000500_exit_leave_lock added a marked lock; put them back as they were. tests/db/leftovers-catalog.test.ts
+        // checks those blocks.
+        const lock = /[ \t]*-- BEGIN exit leave lock change[\s\S]*?-- END exit leave lock change[^\n]*\n/;
+        const re = /[ \t]*-- BEGIN closed-year change[\s\S]*?-- END closed-year change[^\n]*\n/;
+        expect(live, "exit leave lock block").toMatch(lock);
+        expect(live, "closed-year block").toMatch(re);
+        live = live.replace(/\r\n/g, "\n").replace(lock, "").replace(re, () =>
+          `    SELECT q."organization_id", q."employee_id", q."leave_type_id", extract(year FROM q."start_day")::INTEGER, 'RESTORED', q."days", q."id",\n`);
+      }
       const sql = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", dir, "migration.sql"), "utf8");
       const fn = sql.slice(sql.lastIndexOf(`FUNCTION "${name}"() RETURNS trigger AS $$`));
       expect(norm(body(live)), name).toBe(norm(body(fn)));

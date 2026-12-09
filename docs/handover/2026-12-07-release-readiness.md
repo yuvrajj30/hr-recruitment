@@ -713,3 +713,36 @@ test site (the My forms notice). An independent read-only review (two reviewers,
 
 Not done in this batch: G2 (an `onRequestError` hook, optional). Batch B (A3, A5, A8, L3, L4, L7, L8, F4) needs
 migrations and comes next, on the TEST database only. Owner decisions (W7, W10, W11, S16) and server items stay open.
+
+## Leftovers, batch B: database fixes (9 Dec 2026)
+
+Branch `m7/leftovers-b`. Six new migrations, applied to the TEST database only (85 there; nothing run on the real
+database). Every changed function is its applied body plus `-- BEGIN <name>` / `-- END <name>` blocks;
+`tests/db/leftovers-catalog.test.ts` takes the blocks out again and compares the result with the applied source, and
+checks that no app account can call the new internal functions. Before the migrations every new test failed (A3 with
+"deadlock detected"); after them the full suite passes (102 files, 1026 tests), with type check and lint clean.
+
+An independent read-only review (three reviewers, each finding checked by another) found one Minor point, reported
+twice: an employee exit gave days back through `leave_credit_year` without the per-employee leave lock the year close
+takes, so an exit during the 1 February close could still write days into the year just closed. Fixed in
+`20261209000500_exit_leave_lock`: the exit takes that lock before it writes them (employee row first, then the leave
+lock, the same order as approvals and cancellations). A second review of the fix found nothing.
+
+| Item | Migration | What changed | Test |
+| --- | --- | --- | --- |
+| A5 | `20261209000000_snapshot_functions_stable` | `att_snapshot` and `shift_snapshot` are STABLE (their text follows the session time zone). | catalog test |
+| A8 | `20261209000100_employee_policies_by_permission` | Outlets, designations, employees and assignments: the `hr_same_org` policies (role names) are replaced by `hr_reads` (`employee:read`), `hr_adds` and `hr_changes` (`employee:manage`); assignments get reads only, as before. The migration first checks that Super Admin and HR Manager hold both keys. | catalog test, `tests/db/employees.test.ts` |
+| A3 | `20261209000200_standard_shifts_lock_order` | The rota fill takes the employees it will change (FOR SHARE, in id order) before their shifts, the same order as an exit (employee row, then shifts), so it waits instead of deadlocking. The daily fill retries an organisation up to 3 times on a deadlock or lock timeout and then logs a warning instead of failing the whole run. The app turns a deadlock message into "Someone else changed this at the same moment. Please try again." | `tests/db/leave.test.ts` (an exit holding the employee row while the fill runs: no error on either side) |
+| L7 | same | Cancelling leave refills that employee's rota only (`leave_refill_standard_shifts(org, employee)`); the one-organisation form is dropped. | `tests/db/leave.test.ts` (another employee who would gain shifts gets none from the cancel) |
+| L3 | `20261209000300_leave_batch_b` | Approval refuses a leave type that was deactivated or unconfigured after the request was made; rejecting still works. | `tests/db/leave.test.ts` |
+| L4 | same | Days restored (cancel, exit) or adjusted into a closed year go into the current year (`leave_credit_year`: a year before last, or last year once its close has run for that person and type); an adjustment's reason says which year it was for. | `tests/db/leave.test.ts` |
+| L4 review | `20261209000500_exit_leave_lock` | An exit waits for a year close in progress for that person before giving days back. | `tests/db/leave.test.ts` (the exit waits while the close holds the lock) |
+| L8 | `20261209000300_leave_batch_b` | The daily leave job (`app_leave_housekeeping`) refuses a date more than 3 days back or later than tomorrow (UTC); the dated work is in `leave_housekeeping_run`, callable by the owner account only (tests use it for past dates). | `tests/db/leave.test.ts` (refused dates write nothing) |
+| F4 | `20261209000400_voucher_status_guard` | One PAID payment per voucher (unique index); a correction needs an earlier payment; a trigger lets a form or voucher move only along the steps the functions use (APPROVED needs an approval of the current revision, PAID needs a payment; PAID, REJECTED, REVIEWED and CANCELLED are final), even for the owner account. | `tests/db/vouchers.test.ts` |
+
+Test fixes found on the way: `tests/db/guard-foreign-organization.test.ts` takes out the new marked block before its
+word-for-word comparison; `tests/db/auth-throttle.test.ts` no longer draws an IPv6 group with a leading 0 (the stored
+/64 drops leading zeros, so about one run in eight failed since batch A).
+
+Not checked: `prisma migrate diff` (the schema drift check) was not run in this session. The migrations change
+functions, policies, one partial index and triggers, none of which the Prisma schema describes.

@@ -199,6 +199,32 @@ describe.skipIf(!enabled)("vouchers (test database)", { timeout: 120_000 }, () =
       [w.a.org, s])).toMatch(/check/);
   });
 
+  it("pays a voucher once and moves its status only along the steps the functions use, even for the owner (F4)", async () => {
+    const s = await rawVoucher("a", "emp");
+    const to = (status: string) => rawError(`UPDATE internal_form_submissions SET status = $2::"InternalSubmissionStatus" WHERE id = $1`, [s, status]);
+    const pay = (kind: string, ref: string, note: string | null) => rawError(`INSERT INTO voucher_payments (organization_id, submission_id, kind, paid_on, reference, note)
+      VALUES ($1, $2, $3::"VoucherPaymentKind", '2026-11-28', $4, $5)`, [w.a.org, s, kind, ref, note]);
+    await raw.query(`INSERT INTO internal_form_revisions (organization_id, submission_id, revision, answers, amount, spent_on) VALUES ($1, $2, 1, $3::jsonb, 50, '2026-11-28')`,
+      [w.a.org, s, answers("50.00", "2026-11-28")]);
+    // A revision needs a number (the status stays DRAFT, so the guard does not look at this).
+    await raw.query(`UPDATE internal_form_submissions SET current_revision = 1, number = 'VCH-2099-' || lpad((abs(hashtext(id::text)) % 100000000)::text, 8, '0') WHERE id = $1`, [s]);
+    // From a draft: none of the later steps, and nothing a form (not a voucher) uses.
+    for (const status of ["APPROVED", "REJECTED", "PAID", "SUBMITTED", "REVIEWED"]) expect(await to(status), status).toMatch(/form_bad_transition/);
+    expect(await pay("CORRECTION", "UPI 1", "Wrong reference")).toMatch(/form_bad_transition/); // nothing to correct yet
+    expect(await to("PENDING_APPROVAL")).toBeUndefined();
+    expect(await to("APPROVED")).toMatch(/form_bad_transition/); // no approval of this revision recorded
+    await raw.query(`INSERT INTO voucher_approvals (organization_id, submission_id, revision, approver_user_id) VALUES ($1, $2, 1, $3)`, [w.a.org, s, w.a.user.hr]);
+    expect(await to("APPROVED")).toBeUndefined();
+    expect(await to("PAID")).toMatch(/form_bad_transition/); // no payment recorded
+    expect(await pay("PAID", "UPI 1", null)).toBeUndefined();
+    expect(await to("PAID")).toBeUndefined();
+    expect(await pay("PAID", "UPI 2", null)).toMatch(/voucher_payments_one_paid_per_submission|duplicate key/); // paid once
+    expect(await pay("CORRECTION", "UPI 3", "Reference corrected")).toBeUndefined();
+    expect(await pay("CORRECTION", "UPI 4", "Corrected again")).toBeUndefined();
+    for (const status of ["CANCELLED", "APPROVED", "DRAFT"]) expect(await to(status), status).toMatch(/form_bad_transition/); // PAID is final
+    expect(await rawError(`UPDATE internal_form_submissions SET updated_at = now() WHERE id = $1`, [s])).toBeUndefined(); // same status: untouched
+  });
+
   it("shows vouchers to approvers and payers and the person who raised them, and to no colleague", async () => {
     const s = await rawVoucher("b", "emp");
     const sees = async (who: Who) => (await ok("b", who, `SELECT count(*)::int AS n FROM internal_form_submissions WHERE id = $1`, [s]))[0]!.n;
