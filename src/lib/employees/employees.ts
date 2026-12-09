@@ -313,9 +313,15 @@ export async function linkEmployeeAccount(deps: EmployeeDeps, ctx: AuthContext, 
       if (memberId && (await tx.organizationMember.count({ where: { id: memberId, organizationId, status: "ACTIVE" } })) !== 1) {
         throw invalid("Choose an active staff account from the list.", { memberId: "Choose an active staff account." });
       }
+      const before = await tx.employee.findFirst({ where: { id, organizationId }, select: { memberId: true } });
+      if (!before) throw notFound("That employee");
       const r = await tx.employee.updateMany({ where: { id, organizationId }, data: { memberId } });
       if (r.count !== 1) throw notFound("That employee");
-      await audit(deps, tx, ctx, organizationId, memberId ? "employee.account_linked" : "employee.account_unlinked", "employee", id, {});
+      // Which account the record is now linked to, and which it was linked to before (the database keeps no history
+      // of the link itself).
+      await audit(deps, tx, ctx, organizationId, memberId ? "employee.account_linked" : "employee.account_unlinked", "employee", id, {
+        memberId, previousMemberId: before.memberId,
+      });
     });
   } catch (e) {
     throw friendly(e);

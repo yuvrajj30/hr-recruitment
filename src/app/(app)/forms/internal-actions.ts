@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/attendance/rules";
+import { AuthError } from "@/lib/auth/errors";
 import { jsonTooLarge } from "@/lib/forms/fields";
 import {
   assignForm, cancelAssignment, cancelForm, reassign, removeFile, requestChanges, reviewForm, saveDraft, startAssignment, startOwn, submitForm, uploadFile,
@@ -57,8 +58,17 @@ export async function assignFormAction(_prev: FormState, formData: FormData): Pr
 export async function startAssignmentAction(formData: FormData): Promise<void> {
   const assignmentId = idOf(formData, "assignmentId");
   if (!assignmentId) redirect("/forms/inbox");
-  const { ctx, deps } = await signedInAction();
-  const id = await startAssignment(deps, ctx, assignmentId);
+  let id: string;
+  try {
+    const { ctx, deps } = await signedInAction();
+    id = await startAssignment(deps, ctx, assignmentId);
+  } catch (error) {
+    // A plain form with no message area: the reason goes to My forms as a notice. actionFailure still logs an
+    // unexpected failure and passes Next.js's own signals through.
+    actionFailure(error, "form.start_assignment");
+    if (error instanceof AuthError && error.status === 401) redirect("/login?next=%2Fforms%2Finbox&reason=expired");
+    redirect("/forms/inbox?notice=unavailable");
+  }
   redirect(`/forms/inbox/${id}`);
 }
 

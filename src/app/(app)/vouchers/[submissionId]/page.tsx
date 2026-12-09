@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AnswersView, EventsList, SubmissionBadge } from "@/components/forms/internal-bits";
 import { CancelFormButton } from "@/components/forms/internal-forms";
 import { CorrectPaymentForm, PayVoucherForm, VoucherDecision } from "@/components/forms/voucher-forms";
+import { NoAccess } from "@/components/recruitment/job-bits";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -33,6 +34,15 @@ async function VoucherContent({ params }: { params: Promise<{ submissionId: stri
   const { submissionId } = await params;
   const auth = await getCurrentAuth();
   if (!auth) redirect(`/login?next=${encodeURIComponent(`/vouchers/${submissionId}`)}&reason=expired`);
+  // The same permissions voucherDetail asks for, checked here so the answer is "no access", not the error page.
+  if (!(["voucher:approve", "voucher:pay", "form:review", "self:form"] as const).some((p) => auth.permissions.has(p))) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Voucher" />
+        <NoAccess what="see vouchers" />
+      </div>
+    );
+  }
   const db = getAuthRuntime().db;
   let v: VoucherDetail | null = null;
   try {

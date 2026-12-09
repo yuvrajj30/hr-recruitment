@@ -1,10 +1,11 @@
-import { BadgeCheck, KeyRound, UserRound } from "lucide-react";
+import { BadgeCheck, Building2, KeyRound, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { AssignmentHistory, formatDay } from "@/components/employees/employee-bits";
 import { NameForm, PasswordForm } from "@/components/users/self-forms";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROLE_LABELS } from "@/lib/auth/roles";
@@ -32,6 +33,22 @@ export default function MyAccountPage() {
 async function MyAccountContent() {
   const auth = await getCurrentAuth();
   if (!auth) redirect("/login?next=%2Fme&reason=expired");
+  // Signed in with no organisation (someone who may sign in only to accept an invitation): there are no account
+  // details to show yet. Same message as the dashboard.
+  if (!auth.organization) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-6">
+        <PageHeader title="My account" description="You are not in an organisation yet." />
+        <Card>
+          <EmptyState
+            icon={Building2}
+            title="Open your invitation link to join"
+            description="Your account details appear here once you have joined. Open the invitation link you were given and choose Join. If you no longer have the link, ask the person who invited you for a new one."
+          />
+        </Card>
+      </div>
+    );
+  }
   const rt = getAuthRuntime();
   const [me, { timezone }, myEmployee] = await Promise.all([
     getMyAccount(rt.db, auth),

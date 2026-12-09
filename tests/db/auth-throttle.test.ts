@@ -155,6 +155,21 @@ describe.skipIf(!enabled)("login throttling (test database)", () => {
       await seed(Array.from({ length: 20 }, () => ({ identifierHash: randomBytes(8).toString("hex"), ipAddress: bad, succeeded: false, at: at(-MIN) })));
       expect(await decide(newHash(), newIp(), t0)).toEqual({ blocked: false });
     });
+    it("counts IPv6 addresses per /64, so rotating within one subscriber's block does not help", async () => {
+      const r = () => randomBytes(2).toString("hex");
+      const block = `2001:db8:${r()}:${r()}`;
+      ips.push(`${block}::/64`);
+      for (let i = 0; i < 20; i += 1) {
+        const id = await recordAttemptStart(db, { identifierHash: newHash(), ipAddress: `${block}:${r()}:${r()}:${r()}:${r()}`, now: at(-MIN) });
+        expect(id).toBeTruthy(); // left in place as a failure
+      }
+      expect((await decide(newHash(), `${block}::1`, t0)).blocked).toBe(true);
+      // The stored address is the block, never the full address.
+      const stored = await owner.authLoginAttempt.findFirst({ where: { ipAddress: `${block}::/64` } });
+      expect(stored).not.toBeNull();
+      // Another /64 is not affected.
+      expect(await decide(newHash(), `2001:db8:${r()}:${r()}::1`, t0)).toEqual({ blocked: false });
+    });
     it("ignores the IP rule completely when the address is unknown", async () => {
       const ip = newIp();
       await seed(Array.from({ length: 25 }, () => ({ identifierHash: randomBytes(8).toString("hex"), ipAddress: ip, succeeded: false, at: at(-MIN) })));

@@ -1,5 +1,7 @@
 import "server-only";
 import { z } from "zod";
+import type { Db } from "@/lib/db";
+import { maintenanceDb } from "@/lib/db-context";
 import { EnvError } from "@/lib/env";
 
 // Settings of the scheduled housekeeping job (scripts/privacy-retention.ts), and ONLY of that job.
@@ -45,6 +47,21 @@ export function parseMaintenanceEnv(source: Record<string, string | undefined>):
     throw new EnvError(`Invalid maintenance job settings:\n${lines.join("\n")}`);
   }
   return result.data;
+}
+
+// Which database the job is about to work on, printed at the start of every run: the account name is checked above,
+// but the database name is not, so the log has to show it. No table is read (maintenance mode can read none).
+export async function maintenanceTarget(db: Db): Promise<{ database: string; account: string }> {
+  const [row] = await maintenanceDb(db).$queryRaw<{ database: string; account: string }[]>`SELECT current_database() AS "database", current_user AS "account"`;
+  if (!row) throw new EnvError("Could not tell which database the maintenance job is connected to.");
+  return row;
+}
+
+// The housekeeping parts that report "not installed on this database yet". Every part is installed on a fully
+// migrated database, so one of them missing means the job is on the wrong (or an old) database: the run must not
+// say OK. Pure, so it can be tested.
+export function missingParts(parts: Record<string, unknown>): string[] {
+  return Object.entries(parts).filter(([, v]) => v === null).map(([k]) => k);
 }
 
 // The maintenance-only settings found in a settings file the web app also reads (.env): they must not be there.

@@ -1,5 +1,6 @@
 import "server-only";
 import type { Db } from "@/lib/db";
+import { rateAddress } from "@/lib/security/rate-address";
 import { THROTTLE } from "./config";
 
 // Login throttling and failed-attempt tracking (table: auth_login_attempts).
@@ -37,7 +38,8 @@ export async function recordAttemptStart(
   const row = await db.authLoginAttempt.create({
     data: {
       identifierHash: input.identifierHash,
-      ipAddress: input.ipAddress ? input.ipAddress.slice(0, 64) : null,
+      // Stored as the address it is counted under (an IPv6 /64), so one person cannot rotate addresses.
+      ipAddress: rateAddress(input.ipAddress)?.slice(0, 64) ?? null,
       succeeded: false,
       createdAt: input.now,
     },
@@ -67,7 +69,8 @@ export async function evaluateThrottle(
     limits?: ThrottleLimits;
   },
 ): Promise<ThrottleDecision> {
-  const { identifierHash, ipAddress, now, ownAttemptId } = input;
+  const { identifierHash, now, ownAttemptId } = input;
+  const ipAddress = rateAddress(input.ipAddress)?.slice(0, 64) ?? null;
   const limits = input.limits ?? THROTTLE;
   const windowStart = new Date(now.getTime() - limits.windowMs);
   const waits: number[] = [];

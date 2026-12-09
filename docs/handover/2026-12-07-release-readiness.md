@@ -688,3 +688,28 @@ than any public route) and the daily popup when the app is down (intended).
   service.
 - The real database and the PC's scheduled tasks: not run. The new steps reach the PC only when its main checkout is
   updated.
+
+## Leftovers, batch A: small fixes in the app and scripts (9 Dec 2026)
+
+Branch `m7/leftovers`. No database change: no migration, and nothing was run on the real database. Checked with the
+type check, lint and the full test suite on the TEST database (101 files, 1016 tests), and in the browser on the
+test site (the My forms notice). An independent read-only review (two reviewers, each finding checked by a third) found no defect; its one hardening point is done.
+
+| Item | What changed | Test |
+| --- | --- | --- |
+| W2 | Sign-in and public-application limits now count an IPv6 address per /64, as the screening link does. `rateAddress` moved to `src/lib/security/rate-address.ts` and is used in all three. A sign-in attempt row stores the counted address (the /64), not the full IPv6 address. An IPv4 address written as IPv6, in dotted or hex form, counts as that IPv4 address (review point). Rows written before the change hold full addresses, so for up to 15 minutes after release earlier IPv6 failures are not counted (the per-email limit still applies). | `tests/db/auth-throttle.test.ts` (20 failures spread over one /64 block the next one; another /64 is not blocked), `tests/recruitment/pipeline-rules.test.ts` |
+| W4 | "My account" with no organisation explains how to join instead of showing the error page. | browser |
+| W5 | The form and voucher pages check the permission first and show "no access". | type check |
+| W6 | Opening an assignment that was cancelled a moment earlier returns to My forms with a notice; an expired session goes to sign-in. | browser (notice) |
+| W8 | The recruitment and form-template actions check the session before parsing, and before reading an uploaded resume. `tasks/actions.ts` only copies the typed fields first (to refill a rejected form) and parses after the session check: no change needed. | type check |
+| W9 | The recruitment job actions use the shared `signedInAction`, `actionFailure` and `singleString`. | existing tests |
+| S5 | The housekeeping job prints the database, its account and the storage folder before it changes anything (`maintenanceTarget`, maintenance mode, reads no table). | `tests/db/maintenance-target.test.ts` |
+| WP5 minor | A housekeeping part that reports "not installed" now makes the run fail (exit 2): every part is installed on a fully migrated database, so it means the wrong or an old database. | `tests/security/maintenance-env.test.ts` |
+| S8 | Backups are deleted after 29 days (`DELETE_AFTER_DAYS`), so a daily run never lets one outlive the 30 days the notice promises. Runbook updated. | `tests/security/backup-expiry.test.ts` |
+| S11 | `auth:set-password` needs `--database <name>` matching the database it is connected to; otherwise it says which database that is and changes nothing. `auth:list-users` prints the database first. Neither script was run. | `tests/security/target-database.test.ts` |
+| S15 | `db:verify-roles` and `db:verify-extra` print only the error name and code when they cannot run (their own setup messages still show). Not run. | none (two lines) |
+| A6 | The `employee.account_linked` / `account_unlinked` audit row now holds the member id and the previous one. | `tests/db/employees.test.ts` |
+| F6 | `prisma/extra-constraints.sql` is marked historical (do not run); `CLAUDE.md` and the schema comments no longer call it live. | none (comments) |
+
+Not done in this batch: G2 (an `onRequestError` hook, optional). Batch B (A3, A5, A8, L3, L4, L7, L8, F4) needs
+migrations and comes next, on the TEST database only. Owner decisions (W7, W10, W11, S16) and server items stay open.

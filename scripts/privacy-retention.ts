@@ -13,10 +13,10 @@ import { generateStandardShifts, removeOldAttendanceDeviceData, runLeaveHousekee
 import { createDb } from "@/lib/db";
 import { EnvError } from "@/lib/env";
 import { runFormHousekeeping } from "@/lib/forms/housekeeping";
-import { maintenanceSecretsIn, parseMaintenanceEnv } from "@/lib/maintenance-env";
+import { maintenanceSecretsIn, maintenanceTarget, missingParts, parseMaintenanceEnv } from "@/lib/maintenance-env";
 import { runCandidateRetention } from "@/lib/recruitment/retention";
 import { runTaskHousekeeping } from "@/lib/tasks/housekeeping";
-import { getFileStorage } from "@/lib/recruitment/storage";
+import { fileStorageDir, getFileStorage } from "@/lib/recruitment/storage";
 
 // .env: shared settings such as FILE_STORAGE_DIR and DB_SESSION_TIME_ZONE. .env.maintenance: the job's own connection.
 // Values already set in the environment win, as with dotenv. The maintenance connection must NOT be in .env, which the
@@ -36,6 +36,9 @@ async function main() {
   const env = parseMaintenanceEnv(process.env); // refuses to run with missing or unsafe settings
   const db = createDb(env.MAINTENANCE_DATABASE_URL, { max: 2, sessionTimeZone: env.DB_SESSION_TIME_ZONE ?? null });
   try {
+    // Say where the job is working before it changes anything (the log shows the database and the folder).
+    const target = await maintenanceTarget(db);
+    console.log(`Database: ${target.database} (account ${target.account}); storage folder: ${fileStorageDir()}`);
     const r = await runCandidateRetention(db, getFileStorage());
     console.log(`Removed ${r.candidatesRemoved} candidate(s) due for removal; deleted ${r.filesDeleted} file(s).`);
     if (r.storageRoot) console.log(`Storage folder: ${r.storageRoot}`);
@@ -57,6 +60,11 @@ async function main() {
     // Forms: open work whose filler left is marked for HR, and form files nobody refers to (older than 24 hours) are deleted.
     const forms = await runFormHousekeeping(db, getFileStorage());
     console.log(forms === null ? "Forms: not installed on this database yet." : `Deleted ${forms.filesRemoved} unused form file(s).`);
+    const missing = missingParts({ "attendance device details": devices, "standard shifts": shifts, leave, tasks, forms });
+    if (missing.length) {
+      console.log(`Not installed: ${missing.join(", ")}. A fully migrated database has every part; check that this is the right database.`);
+      process.exitCode = 2;
+    }
   } finally {
     await db.$disconnect();
   }

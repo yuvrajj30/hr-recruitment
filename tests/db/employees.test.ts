@@ -230,6 +230,15 @@ describe.skipIf(!enabled)("employee management (test database)", () => {
     await expect(linkEmployeeAccount(a.deps, a.ctx.hr, other.id, a.member.emp)).rejects.toThrow(/already linked/);
     await linkEmployeeAccount(a.deps, a.ctx.hr, mine.id, null);
     expect(await count("a", "emp", "employees")).toBe(0);
+    // The audit rows say which account was linked and unlinked.
+    const trail: { action: string; metadata: unknown }[] = [];
+    const rec: EmployeeDeps = { ...a.deps, writeAudit: async (_tx, e) => { trail.push({ action: e.action, metadata: e.metadata }); } };
+    await linkEmployeeAccount(rec, a.ctx.hr, mine.id, a.member.emp);
+    await linkEmployeeAccount(rec, a.ctx.hr, mine.id, null);
+    expect(trail).toEqual([
+      { action: "employee.account_linked", metadata: { memberId: a.member.emp, previousMemberId: null } },
+      { action: "employee.account_unlinked", metadata: { memberId: null, previousMemberId: a.member.emp } },
+    ]);
     expect(await count("a", "emp", "outlets")).toBe(0);
     // Another organisation's staff account cannot be linked.
     await expect(linkEmployeeAccount(a.deps, a.ctx.hr, mine.id, w.b.member.emp)).rejects.toMatchObject({ fieldErrors: { memberId: expect.any(String) } });

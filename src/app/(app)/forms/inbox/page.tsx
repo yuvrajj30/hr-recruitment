@@ -7,6 +7,7 @@ import { PurposeBadge } from "@/components/forms/form-bits";
 import { SubmissionBadge } from "@/components/forms/internal-bits";
 import { StartOwnForm } from "@/components/forms/internal-forms";
 import { NoAccess } from "@/components/recruitment/job-bits";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -21,15 +22,15 @@ import { formatDateTime } from "@/lib/recruitment/labels";
 
 export const metadata: Metadata = { title: "My forms · HRMS" };
 
-export default function MyFormsPage() {
+export default function MyFormsPage(props: PageProps<"/forms/inbox">) {
   return (
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-      <MyFormsContent />
+      <MyFormsContent searchParams={props.searchParams} />
     </Suspense>
   );
 }
 
-async function MyFormsContent() {
+async function MyFormsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const auth = await getCurrentAuth();
   if (!auth) redirect("/login?next=%2Fforms%2Finbox&reason=expired");
   if (!auth.permissions.has("self:form")) {
@@ -41,7 +42,7 @@ async function MyFormsContent() {
     );
   }
   const db = getAuthRuntime().db;
-  const [mine, tz] = await Promise.all([myForms(db, auth), attendanceTimezone(db, auth)]);
+  const [mine, tz, { notice }] = await Promise.all([myForms(db, auth), attendanceTimezone(db, auth), searchParams]);
   const todo = mine.assignments.filter((a) => a.status === "OPEN" && (a.submissionStatus === null || a.submissionStatus === "DRAFT" || a.submissionStatus === "CHANGES_REQUESTED"));
   const changes = mine.submissions.filter((s) => s.status === "CHANGES_REQUESTED");
   const drafts = mine.submissions.filter((s) => s.status === "DRAFT" && !s.fromAssignment);
@@ -51,6 +52,9 @@ async function MyFormsContent() {
   return (
     <div className="space-y-6">
       <PageHeader title="My forms" description="Audits, checks and other forms to fill in, and the ones you have sent." />
+      {notice === "unavailable" && (
+        <Alert tone="warning">That form could not be opened. It may have just been cancelled or given to someone else.</Alert>
+      )}
 
       <Card>
         <CardHeader>

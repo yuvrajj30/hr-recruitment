@@ -2,7 +2,7 @@
 // maintenance_identity migration and prisma/sql/m4-01-create-maintenance-role.sql).
 import { describe, expect, it } from "vitest";
 import { parseEnv } from "../../src/lib/env";
-import { maintenanceSecretsIn, parseMaintenanceEnv } from "../../src/lib/maintenance-env";
+import { maintenanceSecretsIn, missingParts, parseMaintenanceEnv } from "../../src/lib/maintenance-env";
 
 const web = {
   DATABASE_URL: "postgresql://hr_runtime:pw@localhost:5432/hr_recruitment",
@@ -52,5 +52,12 @@ describe("scheduled job settings", () => {
   it("finds the maintenance connection in a settings file the web app also reads", () => {
     expect(maintenanceSecretsIn({ DATABASE_URL: "x", MAINTENANCE_DATABASE_URL: maintUrl })).toEqual(["MAINTENANCE_DATABASE_URL"]);
     expect(maintenanceSecretsIn({ DATABASE_URL: "x" })).toEqual([]);
+  });
+});
+
+describe("housekeeping parts that are not installed", () => {
+  it("names every part that reported not installed, and nothing when all ran", () => {
+    expect(missingParts({ leave: 3, tasks: { reminders: 0 }, forms: 0 })).toEqual([]);
+    expect(missingParts({ leave: null, tasks: { reminders: 1 }, forms: null })).toEqual(["leave", "forms"]);
   });
 });

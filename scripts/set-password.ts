@@ -1,6 +1,8 @@
 // Sets a new password for ONE existing account. For recovery when a password is forgotten.
 // Usage (PowerShell, from the project folder):
-//     npm run auth:set-password -- someone@example.com
+//     npm run auth:set-password -- someone@example.com --database hr_recruitment
+// --database must name the database the owner connection points at; without it the script says which one that is
+// and changes nothing.
 //
 // What it does, and nothing else:
 //   1. asks for the new password (hidden typing, twice) and checks that it is strong enough
@@ -13,6 +15,7 @@ import "dotenv/config";
 import { writeAudit } from "@/lib/auth/audit";
 import { revokeAllSessionsForUser } from "@/lib/auth/session-store";
 import { createDb } from "@/lib/db";
+import { databaseArg, otherArgs, targetProblem } from "@/lib/ops/target-database";
 import { hashPassword, validateNewPassword } from "@/lib/security/password";
 import { hashIdentifier } from "@/lib/security/tokens";
 
@@ -62,8 +65,9 @@ async function askNewPassword(avoid: string[]): Promise<string> {
 }
 
 async function main() {
-  const email = (process.argv[2] ?? "").trim().toLowerCase();
-  if (!email.includes("@")) throw new Error("Give the account's email address, e.g.  npm run auth:set-password -- someone@example.com");
+  const args = process.argv.slice(2);
+  const email = (otherArgs(args)[0] ?? "").trim().toLowerCase();
+  if (!email.includes("@")) throw new Error("Give the account's email address, e.g.  npm run auth:set-password -- someone@example.com --database hr_recruitment");
   const ownerUrl = process.env.MIGRATION_DATABASE_URL;
   const secret = process.env.AUTH_SECRET;
   if (!ownerUrl) throw new Error("MIGRATION_DATABASE_URL is missing from .env");
@@ -71,6 +75,10 @@ async function main() {
 
   const db = createDb(ownerUrl, { max: 2 });
   try {
+    const [{ database }] = await db.$queryRaw<{ database: string }[]>`SELECT current_database() AS "database"`;
+    const problem = targetProblem(database, databaseArg(args));
+    if (problem) throw new Error(problem);
+    console.log(`Database: ${database}`);
     const user = await db.user.findUnique({ where: { email }, select: { id: true, name: true, status: true } });
     if (!user) throw new Error(`No account exists for ${email}. Nothing was changed.`);
     console.log(`Account found: ${user.name} <${email}> (${user.status})`);
@@ -105,7 +113,7 @@ async function main() {
 
 main().catch((error) => {
   // Show our own plain messages; for anything unexpected show only the error type (never details).
-  const ours = error instanceof Error && /^(Give the account|MIGRATION_DATABASE_URL|AUTH_SECRET|No account|No password)/.test(error.message);
+  const ours = error instanceof Error && /^(Give the account|MIGRATION_DATABASE_URL|AUTH_SECRET|No account|No password|This connection is to|You named the database)/.test(error.message);
   console.error(ours ? error.message : `Failed (${error instanceof Error ? error.name : "unknown error"}). Nothing was changed.`);
   process.exit(1);
 });

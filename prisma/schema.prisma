@@ -5,8 +5,8 @@
 //
 // Standalone: no dependency on CafeOS and no connection to its database.
 // Extra rules Prisma cannot express (partial unique indexes, value checks,
-// append-only protection) live in prisma/extra-constraints.sql and are added
-// to the first migration.
+// append-only protection) live in the SQL migrations (prisma/migrations/).
+// prisma/extra-constraints.sql is only a historical copy of the first version.
 //
 // Tenant isolation: every company-owned table carries organization_id. Child
 // tables use composite foreign keys (organization_id, parent_id) so a row can
@@ -1549,7 +1549,7 @@ model Interview {
   participants      InterviewParticipant[]
   evaluationVersion FormTemplateVersion?   @relation("InterviewEvaluationVersion", fields: [organizationId, evaluationTemplateId, evaluationVersionId], references: [organizationId, templateId, id], onDelete: NoAction, onUpdate: NoAction, map: "interviews_evaluation_version_fkey")
 
-  // Note: "one active interview per round" is a partial unique index in extra-constraints.sql
+  // Note: "one active interview per round" is a partial unique index (first migration)
   @@unique([organizationId, id])
   @@index([organizationId, applicationId])
   @@index([organizationId, scheduledStart])
@@ -1654,7 +1654,7 @@ model Offer {
   createdBy   User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
   onboarding  OnboardingRecord?
 
-  // Note: "at most one active offer per application" is a partial unique index in extra-constraints.sql
+  // Note: "at most one active offer per application" is a partial unique index (first migration)
   @@unique([organizationId, id])
   @@index([organizationId, applicationId, status])
   @@index([organizationId, status, expiresAt])

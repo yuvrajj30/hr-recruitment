@@ -19,6 +19,13 @@ const done = (prev: FormState): FormState => ({ message: null, fieldErrors: {}, 
 // An HR user entering an application by hand.
 export async function createApplicationAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const values = { ...formDataToApplicationFields(formData), jobId: singleString(formData, "jobId") ?? undefined };
+  // The session is checked before the request is worked on, above all before the resume (up to 5 MB) is read.
+  let session: Awaited<ReturnType<typeof signedInAction>>;
+  try {
+    session = await signedInAction();
+  } catch (error) {
+    return actionFailure(error, "application.create", values);
+  }
   const parsed = parseApplicationInput(values);
   const fieldErrors: Record<string, string> = parsed.ok ? {} : { ...parsed.errors };
   if (!values.jobId) fieldErrors.jobId = "Choose the job this application is for.";
@@ -31,7 +38,7 @@ export async function createApplicationAction(_prev: FormState, formData: FormDa
   }
   let applicationId: string;
   try {
-    const { ctx, deps } = await signedInAction();
+    const { ctx, deps } = session;
     applicationId = (await createApplicationManually(deps, ctx, values.jobId!, parsed.value, file.resume, { ageConfirmed: true })).id;
   } catch (error) {
     return actionFailure(error, "application.create", values);
