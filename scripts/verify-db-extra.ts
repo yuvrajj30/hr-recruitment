@@ -1,6 +1,7 @@
 // Read-only extra checks for the database accounts:
 //   A. Role memberships  - hr_runtime has no borrowed powers
-//   B. PUBLIC privileges - "everyone" has no rights on our tables or to create things
+//   B. PUBLIC privileges - "everyone" has no rights on our tables or to create things; neither PUBLIC nor the
+//      application's accounts can create temporary tables
 //   C. Default privileges - tables created by FUTURE migrations get exactly the intended rights
 // It also prints which database each connection really talks to.
 //
@@ -75,12 +76,20 @@ async function staticChecks(label: string, owner: Client, runtimeName: string, o
        CROSS JOIN LATERAL aclexplode(d.datacl) a
       WHERE d.datname = current_database() AND a.grantee = 0`);
   add(p("PUBLIC cannot create schemas in the database"), !pubDb.some((r) => r.priv === "CREATE"));
-  const temp = (await one<{ v: boolean }>(owner, "SELECT has_database_privilege($1, current_database(), 'TEMPORARY') AS v", [runtimeName]))[0].v;
-  notes.push(
-    temp
-      ? `NOTE  [${label}] runtime can create temporary tables (PostgreSQL's built-in default for everyone; not changed by us)`
-      : `NOTE  [${label}] runtime cannot create temporary tables`,
-  );
+  // 20261116010000_security_hardening takes TEMPORARY away from everyone but the owner. A dump of one database does
+  // not carry this, so after a restore it comes back unless step 6 of docs/runbooks/restore.md was done.
+  // A database whose rights were never changed has none written down (NULL), which means PostgreSQL's defaults:
+  // TEMPORARY and CONNECT for PUBLIC. acldefault() spells those out so they are not missed.
+  const pubTemp = await one(owner,
+    `SELECT 1 FROM pg_database d
+       CROSS JOIN LATERAL aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+      WHERE d.datname = current_database() AND a.grantee = 0 AND a.privilege_type = 'TEMPORARY'`);
+  add(p("PUBLIC cannot create temporary tables in the database"), pubTemp.length === 0);
+  const temp = await one<{ name: string }>(owner,
+    `SELECT rolname AS name FROM pg_roles
+      WHERE rolname IN ($1, 'hr_maintenance') AND has_database_privilege(oid, current_database(), 'TEMPORARY')`, [runtimeName]);
+  add(p("the application's accounts cannot create temporary tables (restore runbook step 6)"), temp.length === 0,
+    temp.map((t) => t.name).join(", "));
 
   // ---- C. Default privileges for FUTURE tables -----------------------------
   const defaults = await one<{ creator: string; ns: string; kind: string; grantee: number; priv: string }>(owner,
