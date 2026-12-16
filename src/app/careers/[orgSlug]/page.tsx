@@ -4,9 +4,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { LogoBadge } from "@/components/brand/logo";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isBrandOrganization } from "@/lib/brand";
 import { getAuthRuntime } from "@/lib/auth/runtime";
 import { EMPLOYMENT_TYPE_LABELS, formatDate, WORK_MODE_LABELS } from "@/lib/recruitment/labels";
 import { MINIMUM_APPLICANT_AGE, privacyNoticePath } from "@/lib/recruitment/privacy-rules";
@@ -36,8 +38,8 @@ async function OpenJobs({ params }: { params: Promise<{ orgSlug: string }> }) {
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-medium text-accent-fg">Careers</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg sm:text-3xl">Work at {organization.name}</h1>
+        {isBrandOrganization(organization.slug) && <LogoBadge className="mb-6 h-28 w-auto" />}
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-fg sm:text-3xl">Work at {organization.name}</h1>
         <p className="mt-2 text-sm text-fg-muted">
           {jobs.length === 0 ? "There are no open jobs right now." : `${jobs.length} open job${jobs.length === 1 ? "" : "s"}. Choose one to read more and apply.`}
         </p>

@@ -15,7 +15,7 @@ import { localDay } from "@/lib/attendance/rules";
 import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 
-export const metadata: Metadata = { title: "New task · HRMS" };
+export const metadata: Metadata = { title: "New task" };
 
 export default function NewTaskPage() {
   return (

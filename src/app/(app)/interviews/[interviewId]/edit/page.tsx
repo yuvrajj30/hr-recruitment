@@ -16,7 +16,7 @@ import { canEditInterview, dateToZonedInput } from "@/lib/interviews/rules";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 
-export const metadata: Metadata = { title: "Edit interview · HRMS" };
+export const metadata: Metadata = { title: "Edit interview" };
 
 export default function EditInterviewPage(props: PageProps<"/interviews/[interviewId]/edit">) {
   return (

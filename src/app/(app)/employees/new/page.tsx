@@ -11,7 +11,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { listManagerChoices, listStructure } from "@/lib/employees/employees";
 
-export const metadata: Metadata = { title: "Add employee · HRMS" };
+export const metadata: Metadata = { title: "Add employee" };
 
 export default function NewEmployeePage() {
   return (

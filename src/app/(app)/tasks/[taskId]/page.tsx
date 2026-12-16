@@ -23,7 +23,7 @@ import { formatDateTime, formatFileSize } from "@/lib/recruitment/labels";
 import { PROOF_LABELS, RATING_LABELS, type TaskProofKind, type TaskRating } from "@/lib/tasks/rules";
 import { getTask, type TaskDetail } from "@/lib/tasks/tasks";
 
-export const metadata: Metadata = { title: "Task · HRMS" };
+export const metadata: Metadata = { title: "Task" };
 
 export default function TaskPage(props: PageProps<"/tasks/[taskId]">) {
   return (

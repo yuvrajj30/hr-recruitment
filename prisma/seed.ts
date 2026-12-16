@@ -16,8 +16,8 @@ import { ROLE_DESCRIPTIONS, ROLE_KEYS, ROLE_LABELS, ROLE_PERMISSIONS } from "../
 
 // ---- The first company and admin (change these here if ever needed) --------
 const ORGANIZATION = {
-  name: "The Trust Coffee",
-  slug: "the-trust-coffee",
+  name: "The Crush Coffee",
+  slug: "the-trust-coffee", // the first name; kept because careers links contain it
   timezone: "Asia/Kolkata",
   defaultCurrency: "INR",
 };

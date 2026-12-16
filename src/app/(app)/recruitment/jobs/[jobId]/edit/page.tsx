@@ -13,7 +13,7 @@ import { RecruitmentError } from "@/lib/recruitment/errors";
 import { isEditable } from "@/lib/recruitment/job-status";
 import { getJob, getOrganizationSettings, type JobDetail, listJobDepartments } from "@/lib/recruitment/jobs";
 
-export const metadata: Metadata = { title: "Edit job · HRMS" };
+export const metadata: Metadata = { title: "Edit job" };
 
 export default function EditJobPage(props: PageProps<"/recruitment/jobs/[jobId]/edit">) {
   return (

@@ -16,7 +16,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { listTemplates } from "@/lib/forms/templates";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Forms · HRMS" };
+export const metadata: Metadata = { title: "Forms" };
 
 export default function FormsPage(props: PageProps<"/forms">) {
   return (

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/ui/cn";
 
-// "Yuvraj Singh Solanki" -> "YS"; "The Trust Coffee" -> "TT"; "" -> "?"
+// "Yuvraj Singh Solanki" -> "YS"; "The Crush Coffee" -> "TC"; "" -> "?"
 export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";

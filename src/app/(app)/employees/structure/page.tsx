@@ -11,7 +11,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { listStructure } from "@/lib/employees/employees";
 
-export const metadata: Metadata = { title: "Outlets, departments and designations · HRMS" };
+export const metadata: Metadata = { title: "Outlets, departments and designations" };
 
 export default function StructurePage() {
   return (

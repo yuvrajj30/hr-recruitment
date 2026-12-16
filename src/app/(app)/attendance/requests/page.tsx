@@ -17,7 +17,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Correction requests · HRMS" };
+export const metadata: Metadata = { title: "Correction requests" };
 
 export default function RequestsPage() {
   return (

@@ -21,7 +21,7 @@ import { RecruitmentError } from "@/lib/recruitment/errors";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Interview · HRMS" };
+export const metadata: Metadata = { title: "Interview" };
 
 const SAVED_MESSAGES: Record<string, string> = {
   scheduled: "Interview scheduled.",

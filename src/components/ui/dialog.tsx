@@ -58,7 +58,7 @@ export function SidePanel({ open, onOpenChange, title, children }: {
         <Dialog.Overlay className={overlay} />
         <Dialog.Content
           aria-describedby={undefined}
-          className={cn("fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl")}
+          className={cn("brand-panel fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-border bg-surface shadow-xl")}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
           {children}

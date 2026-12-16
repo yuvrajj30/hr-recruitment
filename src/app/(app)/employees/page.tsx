@@ -15,7 +15,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { listEmployees, listStructure } from "@/lib/employees/employees";
 
-export const metadata: Metadata = { title: "Employees · HRMS" };
+export const metadata: Metadata = { title: "Employees" };
 
 type Query = Record<string, string | string[] | undefined>;
 const one = (q: Query, key: string): string => (typeof q[key] === "string" ? (q[key] as string) : "");

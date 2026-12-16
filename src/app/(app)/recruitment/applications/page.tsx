@@ -18,7 +18,7 @@ import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 import { formatDate } from "@/lib/recruitment/labels";
 import { isPipelineStage, PIPELINE_STAGES, STAGE_LABELS } from "@/lib/recruitment/stages";
 
-export const metadata: Metadata = { title: "Applications · HRMS" };
+export const metadata: Metadata = { title: "Applications" };
 
 const SORT_LABELS: Record<ApplicationSort, string> = {
   newest: "Newest first",

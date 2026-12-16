@@ -286,7 +286,9 @@ step. All 29 migrations are released together: later ones build on steps 4 and 5
 **Before the day**
 1. The approved notice wording is in `main`, with its new version number. The full test suite passes.
 2. Email is set up in the real `.env`: without it nobody can be invited. Use a new mail app password.
-3. Everyone has been told when the application will be closed. Open invitations will be cancelled (step 6).
+3. The owner has decided the name in the privacy notice (today "TheTrustCoffee"; the cafe is The Crush Coffee). It is
+   changed in the app: Recruitment, Privacy.
+4. Everyone has been told when the application will be closed. Open invitations will be cancelled (step 6).
 
 **On the day**
 
@@ -300,6 +302,7 @@ step. All 29 migrations are released together: later ones build on steps 4 and 5
 | 6 | `node scripts/ops/release-migrate.cjs` (needs the backup of step 4, less than 3 hours old) | Every check after it is PASS |
 | 7 | Main checkout: `git pull`, `npm ci`, `npx prisma generate`, `npx next typegen`, `npm run build` | Build passes. **Never pull before step 6**: the new pages read columns the old database does not have |
 | 8 | `npm run db:verify-roles` and `npm run db:verify-extra` | All PASS |
+| 8a | Rename the organisation, as the owner account (the app has no screen for it): `UPDATE organizations SET name = 'The Crush Coffee' WHERE slug = 'the-trust-coffee';` | It says `UPDATE 1`. The address of the careers page keeps `the-trust-coffee` unless the owner decides to change the slug as well; links already shared would then stop working |
 | 9 | Start the application | `/api/health` answers ok; sign in as each role; open a candidate, download a resume, open the notice page and check its version |
 | 10 | Enable the scheduled tasks and run the daily housekeeping once | `STATUS-daily.txt` starts with OK |
 | 11 | Invite again the people of step 3 | |

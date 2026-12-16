@@ -10,7 +10,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { getOrganizationSettings, listJobDepartments } from "@/lib/recruitment/jobs";
 
-export const metadata: Metadata = { title: "New job · HRMS" };
+export const metadata: Metadata = { title: "New job" };
 
 export default function NewJobPage() {
   return (

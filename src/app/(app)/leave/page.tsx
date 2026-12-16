@@ -19,7 +19,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { getMyLeave } from "@/lib/leave/leave";
 import { formatDays } from "@/lib/leave/rules";
 
-export const metadata: Metadata = { title: "Leave · HRMS" };
+export const metadata: Metadata = { title: "Leave" };
 
 export default function LeavePage() {
   return (

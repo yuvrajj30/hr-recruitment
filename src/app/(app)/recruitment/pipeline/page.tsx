@@ -15,7 +15,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { listAssignableRecruiters, listJobOptions, listPipeline, PIPELINE_COLUMN_LIMIT } from "@/lib/recruitment/applications";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 
-export const metadata: Metadata = { title: "Pipeline · HRMS" };
+export const metadata: Metadata = { title: "Pipeline" };
 
 type Query = Record<string, string | string[] | undefined>;
 const one = (q: Query, key: string): string => (typeof q[key] === "string" ? (q[key] as string) : "");

@@ -17,7 +17,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { submissionDetail, type SubmissionDetail } from "@/lib/forms/internal";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 
-export const metadata: Metadata = { title: "Form · HRMS" };
+export const metadata: Metadata = { title: "Form" };
 
 export default function FillPage(props: PageProps<"/forms/inbox/[submissionId]">) {
   return (

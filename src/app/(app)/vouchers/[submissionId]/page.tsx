@@ -20,7 +20,7 @@ import { type VoucherDetail, voucherDetail } from "@/lib/forms/vouchers";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { formatDateTime, formatDay } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Voucher · HRMS" };
+export const metadata: Metadata = { title: "Voucher" };
 
 export default function VoucherPage(props: PageProps<"/vouchers/[submissionId]">) {
   return (

@@ -15,7 +15,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { assignOptions } from "@/lib/forms/internal";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 
-export const metadata: Metadata = { title: "Assign a form · HRMS" };
+export const metadata: Metadata = { title: "Assign a form" };
 
 export default function AssignPage(props: PageProps<"/forms/[templateId]/assign">) {
   return (

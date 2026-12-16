@@ -20,7 +20,7 @@ import { BACKUP_RETENTION_DAYS, MINIMUM_APPLICANT_AGE, privacyNoticePath } from 
 
 // Candidate privacy: the organisation's notice settings and the candidates whose personal data is due for removal.
 
-export const metadata: Metadata = { title: "Candidate privacy · HRMS" };
+export const metadata: Metadata = { title: "Candidate privacy" };
 
 export default function PrivacyPage(props: PageProps<"/recruitment/privacy">) {
   return (

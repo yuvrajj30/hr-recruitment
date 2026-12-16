@@ -19,7 +19,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { formatDate } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Rota · HRMS" };
+export const metadata: Metadata = { title: "Rota" };
 
 type Query = Record<string, string | string[] | undefined>;
 const one = (q: Query, key: string): string => (typeof q[key] === "string" ? (q[key] as string) : "");

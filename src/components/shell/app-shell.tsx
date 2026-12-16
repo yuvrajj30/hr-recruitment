@@ -7,6 +7,7 @@ import { SidePanel, SidePanelClose } from "@/components/ui/dialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { OrganizationSummary } from "@/lib/auth/organizations";
 import type { NavItem } from "@/lib/navigation";
+import { BRAND } from "@/lib/brand";
 import { OrgSwitcher } from "./org-switcher";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
@@ -38,15 +39,14 @@ export function AppShell({ user, organization, organizations, navigation, bell, 
       </a>
       <div className="flex min-h-dvh">
         {/* Tablet rail */}
-        <aside className="sticky top-0 hidden h-dvh w-16 shrink-0 flex-col items-center gap-4 border-r border-border bg-surface py-3 md:flex lg:hidden">
+        <aside className="brand-panel sticky top-0 hidden h-dvh w-16 shrink-0 flex-col items-center gap-4 border-r border-border bg-surface py-3 md:flex lg:hidden">
           <OrgSwitcher current={organization} organizations={organizations} compact />
           <SidebarNav items={navigation} variant="rail" />
         </aside>
         {/* Laptop sidebar */}
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-5 border-r border-border bg-surface px-3 py-3 lg:flex">
+        <aside className="brand-panel sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border bg-surface px-3 py-4 lg:flex">
           <OrgSwitcher current={organization} organizations={organizations} />
           <SidebarNav items={navigation} variant="full" />
-          <ProductMark className="mt-auto px-3" />
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -54,7 +54,7 @@ export function AppShell({ user, organization, organizations, navigation, bell, 
             <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation" onClick={() => setMenuOpen(true)}>
               <Menu />
             </Button>
-            <span className="truncate text-sm font-semibold text-fg md:hidden">{organization?.name ?? "HRMS"}</span>
+            <span className="truncate text-sm font-semibold text-fg md:hidden">{organization?.name ?? BRAND.name}</span>
             <div className="ml-auto flex items-center gap-2">
               {bell}
               <UserMenu name={user.name} email={user.email} />
@@ -81,12 +81,7 @@ export function AppShell({ user, organization, organizations, navigation, bell, 
         <div className="flex-1 overflow-y-auto px-3 py-4">
           <SidebarNav items={navigation} variant="full" onNavigate={() => setMenuOpen(false)} />
         </div>
-        <ProductMark className="px-6 pb-4" />
       </SidePanel>
     </TooltipProvider>
   );
-}
-
-function ProductMark({ className }: { className?: string }) {
-  return <p className={`text-[11px] font-medium tracking-wide text-fg-subtle ${className ?? ""}`}>HRMS</p>;
 }

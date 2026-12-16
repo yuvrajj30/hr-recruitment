@@ -22,7 +22,7 @@ import { formatDate, formatFileSize } from "@/lib/recruitment/labels";
 import { REMOVABLE_STAGES } from "@/lib/recruitment/privacy-rules";
 import { RemoveCandidateButton } from "@/components/recruitment/privacy-controls";
 
-export const metadata: Metadata = { title: "Candidate · HRMS" };
+export const metadata: Metadata = { title: "Candidate" };
 
 export default function CandidatePage(props: PageProps<"/recruitment/candidates/[candidateId]">) {
   return (

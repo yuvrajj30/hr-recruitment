@@ -22,7 +22,7 @@ import { formatDays } from "@/lib/leave/rules";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { formatDate, formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Leave request · HRMS" };
+export const metadata: Metadata = { title: "Leave request" };
 
 export default function LeaveRequestPage(props: PageProps<"/leave/requests/[requestId]">) {
   return (

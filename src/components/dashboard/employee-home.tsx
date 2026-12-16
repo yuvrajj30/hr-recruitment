@@ -1,9 +1,9 @@
 import { Bell, CalendarCheck, CalendarDays, ChevronRight, UserRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { WelcomeBanner } from "@/components/dashboard/welcome-banner";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader } from "@/components/ui/page-header";
 import { attendanceTimezone, getMyAttendance, type MyAttendance } from "@/lib/attendance/attendance";
 import { localDay } from "@/lib/attendance/rules";
 import { getAuthRuntime } from "@/lib/auth/runtime";
@@ -16,7 +16,7 @@ import { formatDateTime } from "@/lib/recruitment/labels";
 // An Employee's home: self-service only. Nothing here shows or links to anyone else's information or to
 // HR / Super Admin areas. Attendance and leave figures come from the person's own records only (the same
 // self-service reads as the Attendance and Leave pages); a card is left out when the role cannot read it.
-export async function EmployeeHome({ firstName, organizationName, roleLabel }: { firstName: string; organizationName: string; roleLabel: string }) {
+export async function EmployeeHome({ firstName, organizationName, orgSlug, roleLabel }: { firstName: string; organizationName: string; orgSlug: string; roleLabel: string }) {
   const auth = await getCurrentAuth();
   const db = getAuthRuntime().db;
   const now = new Date();
@@ -30,7 +30,7 @@ export async function EmployeeHome({ firstName, organizationName, roleLabel }: {
   const year = Number(localDay(now, tz).slice(0, 4));
   return (
     <div className="space-y-6">
-      <PageHeader title={`Welcome, ${firstName}`} description={`Your self-service space at ${organizationName}.`} />
+      <WelcomeBanner firstName={firstName} description={`Your self-service space at ${organizationName}.`} orgSlug={orgSlug} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Tile

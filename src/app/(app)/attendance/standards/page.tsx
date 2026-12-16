@@ -12,7 +12,7 @@ import { STANDARD_DAYS_AHEAD, STANDARD_SHIFT_LABELS, WEEKDAYS } from "@/lib/atte
 import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 
-export const metadata: Metadata = { title: "Standard shifts · HRMS" };
+export const metadata: Metadata = { title: "Standard shifts" };
 
 export default function StandardsPage() {
   return (

@@ -18,7 +18,7 @@ import { submissionDetail, type SubmissionDetail } from "@/lib/forms/internal";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Form record · HRMS" };
+export const metadata: Metadata = { title: "Form record" };
 
 export default function RecordPage(props: PageProps<"/forms/submissions/[submissionId]">) {
   return (

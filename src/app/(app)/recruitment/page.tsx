@@ -18,7 +18,7 @@ import { countJobsByStatus, getOrganizationSettings, type JobFilters, listJobs }
 import { EMPLOYMENT_TYPE_LABELS, formatDate, WORK_MODE_LABELS } from "@/lib/recruitment/labels";
 import { cn } from "@/lib/ui/cn";
 
-export const metadata: Metadata = { title: "Recruitment · HRMS" };
+export const metadata: Metadata = { title: "Recruitment" };
 
 const TABS = [
   { key: "ACTIVE", label: "All active" },
