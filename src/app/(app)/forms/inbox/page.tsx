@@ -20,7 +20,7 @@ import { myForms } from "@/lib/forms/internal";
 import { startAssignmentAction } from "@/app/(app)/forms/internal-actions";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "My forms · HRMS" };
+export const metadata: Metadata = { title: "My forms" };
 
 export default function MyFormsPage(props: PageProps<"/forms/inbox">) {
   return (

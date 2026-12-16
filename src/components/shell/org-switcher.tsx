@@ -3,6 +3,7 @@
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { LogoMark } from "@/components/brand/logo";
 import { Avatar } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -15,6 +16,7 @@ import {
 import { focusRing } from "@/components/ui/focus";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { OrganizationSummary } from "@/lib/auth/organizations";
+import { BRAND, isBrandOrganization } from "@/lib/brand";
 import { cn } from "@/lib/ui/cn";
 
 // Shows the active organisation. With more than one organisation it becomes a menu to switch.
@@ -28,6 +30,7 @@ export function OrgSwitcher({ current, organizations, compact = false }: {
   const [error, setError] = useState<string | null>(null);
   const name = current?.name ?? "No organisation";
   const canSwitch = organizations.length > 1;
+  const ownBrand = isBrandOrganization(current?.slug);
 
   async function switchTo(id: string) {
     if (busyId || id === current?.id) return;
@@ -56,11 +59,15 @@ export function OrgSwitcher({ current, organizations, compact = false }: {
 
   const face = (
     <span className={cn("flex min-w-0 items-center gap-2.5", compact && "justify-center")}>
-      <Avatar name={name} shape="square" />
+      {ownBrand ? <LogoMark className="h-11 w-auto" /> : <Avatar name={name} shape="square" />}
       {!compact && (
         <span className="min-w-0 flex-1 text-left">
-          <span className="block truncate text-[13px] font-semibold text-fg">{name}</span>
-          {canSwitch && <span className="block text-[11px] text-fg-subtle">Switch organisation</span>}
+          <span className={cn("block text-fg", ownBrand ? "font-display text-[15px] leading-tight font-extrabold text-balance" : "truncate text-[13px] font-semibold")}>{name}</span>
+          {canSwitch ? (
+            <span className="mt-0.5 block text-[11px] text-fg-subtle">Switch organisation</span>
+          ) : (
+            ownBrand && <span className="mt-0.5 block text-[11px] text-accent-fg">{BRAND.tagline}</span>
+          )}
         </span>
       )}
       {!compact && canSwitch && <ChevronsUpDown className="size-4 shrink-0 text-fg-subtle" aria-hidden />}
@@ -93,7 +100,7 @@ export function OrgSwitcher({ current, organizations, compact = false }: {
           <DropdownMenuSeparator />
           {organizations.map((org) => (
             <DropdownMenuItem key={org.id} disabled={busyId !== null} onSelect={() => switchTo(org.id)}>
-              <Avatar name={org.name} shape="square" size="sm" />
+              {isBrandOrganization(org.slug) ? <LogoMark className="h-7 w-auto" /> : <Avatar name={org.name} shape="square" size="sm" />}
               <span className="min-w-0 flex-1 truncate">{org.name}</span>
               {org.id === current?.id && <Check className="text-accent!" aria-label="Current organisation" />}
             </DropdownMenuItem>

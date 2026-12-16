@@ -14,7 +14,7 @@ import { getSchedulingTarget, listEvaluationTemplates, listInterviewerOptions } 
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 
-export const metadata: Metadata = { title: "Schedule interview · HRMS" };
+export const metadata: Metadata = { title: "Schedule interview" };
 
 export default function NewInterviewPage(props: PageProps<"/interviews/new">) {
   return (

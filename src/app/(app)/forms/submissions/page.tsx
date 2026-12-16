@@ -20,7 +20,7 @@ import { fillerOptions, internalRecords } from "@/lib/forms/internal";
 import { STATUS_LABELS, SUBMISSION_STATUSES, type SubmissionStatus } from "@/lib/forms/internal-rules";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Form records · HRMS" };
+export const metadata: Metadata = { title: "Form records" };
 
 export default function RecordsPage(props: PageProps<"/forms/submissions">) {
   return (

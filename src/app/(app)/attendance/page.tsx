@@ -19,7 +19,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { formatDate } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Attendance · HRMS" };
+export const metadata: Metadata = { title: "Attendance" };
 
 export default function AttendancePage() {
   return (

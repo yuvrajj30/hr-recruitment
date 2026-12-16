@@ -21,7 +21,7 @@ import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 import { RATING_LABELS, type TaskRating } from "@/lib/tasks/rules";
 import { listApprovedTasksForEmployee } from "@/lib/tasks/tasks";
 
-export const metadata: Metadata = { title: "Employee · HRMS" };
+export const metadata: Metadata = { title: "Employee" };
 
 const SAVED_MESSAGES: Record<string, string> = {
   created: "Employee added.",

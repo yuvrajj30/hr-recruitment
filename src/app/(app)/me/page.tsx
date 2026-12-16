@@ -20,7 +20,7 @@ import { getMyAccount } from "@/lib/users/self";
 // "My account": every signed-in person's own details. It only ever shows and changes the signed-in
 // person's account.
 
-export const metadata: Metadata = { title: "My account · HRMS" };
+export const metadata: Metadata = { title: "My account" };
 
 export default function MyAccountPage() {
   return (

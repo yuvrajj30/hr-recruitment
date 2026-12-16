@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 
-export const metadata: Metadata = { title: "New form · HRMS" };
+export const metadata: Metadata = { title: "New form" };
 
 export default function NewFormPage() {
   return (

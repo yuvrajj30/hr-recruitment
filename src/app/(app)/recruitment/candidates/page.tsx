@@ -17,7 +17,7 @@ import { listCandidates } from "@/lib/recruitment/candidates";
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 import { formatDate } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Candidates · HRMS" };
+export const metadata: Metadata = { title: "Candidates" };
 
 type Query = Record<string, string | string[] | undefined>;
 

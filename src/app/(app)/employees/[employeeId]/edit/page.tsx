@@ -13,7 +13,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { type EmployeeDetail, getEmployee, listManagerChoices, listStructure } from "@/lib/employees/employees";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 
-export const metadata: Metadata = { title: "Edit employee · HRMS" };
+export const metadata: Metadata = { title: "Edit employee" };
 
 export default function EditEmployeePage(props: PageProps<"/employees/[employeeId]/edit">) {
   return (

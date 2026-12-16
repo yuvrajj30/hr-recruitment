@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function ShellSkeleton() {
   return (
     <div className="flex min-h-dvh" aria-busy="true" aria-label="Loading">
-      <div className="hidden w-16 shrink-0 border-r border-border bg-surface md:block lg:w-60">
+      <div className="brand-panel hidden w-16 shrink-0 border-r border-border bg-surface md:block lg:w-60">
         <div className="space-y-3 p-3">
           <Skeleton className="h-9" />
           <Skeleton className="h-8" />

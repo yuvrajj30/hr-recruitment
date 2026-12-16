@@ -17,7 +17,7 @@ import { formatRupees } from "@/lib/forms/voucher-rules";
 import { type VoucherListItem, voucherQueue } from "@/lib/forms/vouchers";
 import { formatDay } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Vouchers · HRMS" };
+export const metadata: Metadata = { title: "Vouchers" };
 
 export default function VouchersPage() {
   return (

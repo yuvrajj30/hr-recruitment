@@ -17,7 +17,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { getWhoIsOff, listHolidays } from "@/lib/leave/leave";
 
-export const metadata: Metadata = { title: "Who is off · HRMS" };
+export const metadata: Metadata = { title: "Who is off" };
 
 type Query = Record<string, string | string[] | undefined>;
 const one = (q: Query, key: string): string => (typeof q[key] === "string" ? (q[key] as string) : "");

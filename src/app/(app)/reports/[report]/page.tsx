@@ -23,7 +23,7 @@ import {
   type AttendanceRow, type Count, type HiringJobRow, isReportKind, type ReportKind, readReportQuery, type ReportQuery, type TaskRow,
 } from "@/lib/reports/rules";
 
-export const metadata: Metadata = { title: "Reports · HRMS" };
+export const metadata: Metadata = { title: "Reports" };
 
 export default function ReportPage(props: PageProps<"/reports/[report]">) {
   return (

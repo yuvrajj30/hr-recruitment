@@ -15,7 +15,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { listMyNotifications } from "@/lib/notifications/notifications";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Notifications · HRMS" };
+export const metadata: Metadata = { title: "Notifications" };
 
 export default function NotificationsPage() {
   return (

@@ -20,7 +20,7 @@ import { formatDays, LEDGER_KIND_LABELS } from "@/lib/leave/rules";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Employee leave · HRMS" };
+export const metadata: Metadata = { title: "Employee leave" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

@@ -15,7 +15,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { getVersionFields } from "@/lib/forms/templates";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 
-export const metadata: Metadata = { title: "Form preview · HRMS" };
+export const metadata: Metadata = { title: "Form preview" };
 
 export default function PreviewPage(props: PageProps<"/forms/[templateId]/preview">) {
   return (

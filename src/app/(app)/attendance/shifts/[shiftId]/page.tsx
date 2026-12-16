@@ -15,7 +15,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Shift history · HRMS" };
+export const metadata: Metadata = { title: "Shift history" };
 
 const KIND_LABELS = { CREATED: "Created", CHANGED: "Changed", CANCELLED: "Cancelled" } as const;
 const KIND_TONES = { CREATED: "success", CHANGED: "accent", CANCELLED: "danger" } as const;

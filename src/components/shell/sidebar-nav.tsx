@@ -20,7 +20,7 @@ export function SidebarNav({ items, variant, onNavigate }: { items: NavItem[]; v
       {sections.map((section) => (
         <div key={section}>
           {variant === "full" && (
-            <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-wider text-fg-subtle uppercase">{SECTION_LABELS[section]}</p>
+            <p className="px-3 pb-1.5 text-xs font-medium text-fg-subtle">{SECTION_LABELS[section]}</p>
           )}
           <ul className="flex flex-col gap-0.5">
             {items

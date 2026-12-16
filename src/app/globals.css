@@ -2,24 +2,25 @@
 
 /*
   Design tokens. Every colour in the app comes from here, so light and dark mode (and, later, an
-  organisation's brand colour) change in one place. Neutral greys plus ONE accent: deep indigo.
+  organisation's brand colour) change in one place. Taken from The Crush Coffee's shop front: the logo's dark green
+  for the sidebar and the main buttons, coffee brown for links and selected things, cool light greens behind the work.
   Status colours are used only when they carry meaning (success, warning, danger, info).
 */
 :root {
-  --background: #f7f7f8;
+  --background: #f4f7f5;
   --surface: #ffffff;
-  --surface-muted: #f3f4f6;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --fg: #18181b;
-  --fg-muted: #52525b;
-  --fg-subtle: #6b6b74;
-  --accent: #4338ca;
-  --accent-hover: #3730a3;
-  --accent-soft: #eef2ff;
-  --accent-fg: #3730a3;
+  --surface-muted: #edf2ef;
+  --border: #dde5e0;
+  --border-strong: #c5d1ca;
+  --fg: #12211a;
+  --fg-muted: #4a5b52;
+  --fg-subtle: #62736a;
+  --accent: #14553a;
+  --accent-hover: #0c3d29;
+  --accent-soft: #f3ebe3;
+  --accent-fg: #6b4226;
   --on-accent: #ffffff;
-  --ring: #6366f1;
+  --ring: #2f8a60;
   --success: #15803d;
   --success-soft: #f0fdf4;
   --warning: #b45309;
@@ -28,25 +29,27 @@
   --danger-soft: #fef2f2;
   --info: #1d4ed8;
   --info-soft: #eff6ff;
+  --brand-green: #02180e;
+  --brand-edge: #02180e;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0b0b0f;
-    --surface: #131318;
-    --surface-muted: #1c1c22;
-    --border: #27272f;
-    --border-strong: #3f3f46;
-    --fg: #f4f4f5;
-    --fg-muted: #b4b4bc;
-    --fg-subtle: #8f8f99;
-    --accent: #818cf8;
-    --accent-hover: #a5b4fc;
-    --accent-soft: #1e1b4b;
-    --accent-fg: #c7d2fe;
-    --on-accent: #0b0b0f;
-    --ring: #818cf8;
+    --background: #08110c;
+    --surface: #0f1a14;
+    --surface-muted: #18261e;
+    --border: #23352b;
+    --border-strong: #3a5245;
+    --fg: #f1f5f2;
+    --fg-muted: #b6c5bc;
+    --fg-subtle: #8da196;
+    --accent: #74c49a;
+    --accent-hover: #93d6b2;
+    --accent-soft: #33251b;
+    --accent-fg: #e9c6a3;
+    --on-accent: #06140d;
+    --ring: #74c49a;
     --success: #4ade80;
     --success-soft: #052e16;
     --warning: #fbbf24;
@@ -55,8 +58,30 @@
     --danger-soft: #2a0a0a;
     --info: #60a5fa;
     --info-soft: #0b1a33;
+    --brand-edge: #f1f5f2;
     color-scheme: dark;
   }
+}
+
+/*
+  The dark green of the shop sign, with warm light on it. Everything inside (menus, buttons, text) takes these colours,
+  in light and dark mode alike, because all of it is drawn from the same tokens.
+*/
+.brand-panel {
+  --background: #062015;
+  --surface: #062015;
+  --surface-muted: #11352a;
+  --border: #1a4232;
+  --border-strong: #2f5f4a;
+  --fg: #f6faf7;
+  --fg-muted: #c6d5cc;
+  --fg-subtle: #98afa3;
+  --accent-soft: #17432f;
+  --accent-fg: #f3d3a0;
+  --ring: #f3d3a0;
+  --brand-edge: #f6faf7;
+  color-scheme: dark;
+  color: var(--fg);
 }
 
 @theme inline {
@@ -82,6 +107,7 @@
   --color-danger-soft: var(--danger-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --font-display: "Montserrat Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 

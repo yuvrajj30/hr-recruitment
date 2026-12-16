@@ -16,7 +16,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { OPEN_STATUSES } from "@/lib/tasks/rules";
 import { listMyTasks, listTasks, type TaskFilter } from "@/lib/tasks/tasks";
 
-export const metadata: Metadata = { title: "Tasks · HRMS" };
+export const metadata: Metadata = { title: "Tasks" };
 
 const STATUS_FILTERS = [
   { value: "OPEN", label: "Open" },

@@ -20,7 +20,7 @@ import { getInviteSettings, listInvitations, listPeople } from "@/lib/users/memb
 import { invitationDelivery } from "@/lib/users/runtime";
 import { canInvite, canSetStatus, invitableRoles, roleChoices } from "@/lib/users/rules";
 
-export const metadata: Metadata = { title: "Users and roles · HRMS" };
+export const metadata: Metadata = { title: "Users and roles" };
 
 export default function UsersPage() {
   return (

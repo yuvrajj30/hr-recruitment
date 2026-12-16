@@ -9,7 +9,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { isUuid, listJobOptions } from "@/lib/recruitment/applications";
 
-export const metadata: Metadata = { title: "Add application · HRMS" };
+export const metadata: Metadata = { title: "Add application" };
 
 export default function NewApplicationPage(props: PageProps<"/recruitment/applications/new">) {
   return (

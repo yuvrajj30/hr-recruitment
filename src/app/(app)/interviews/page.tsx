@@ -17,7 +17,7 @@ import { INTERVIEW_VIEW_LABELS, INTERVIEW_VIEWS, type InterviewView, listIntervi
 import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 import { cn } from "@/lib/ui/cn";
 
-export const metadata: Metadata = { title: "Interviews · HRMS" };
+export const metadata: Metadata = { title: "Interviews" };
 
 type Query = Record<string, string | string[] | undefined>;
 const one = (q: Query, key: string): string => (typeof q[key] === "string" ? (q[key] as string) : "");

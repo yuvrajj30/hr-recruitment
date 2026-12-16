@@ -18,7 +18,7 @@ import { listStructure } from "@/lib/employees/employees";
 import { listHolidays, listLeaveTypes } from "@/lib/leave/leave";
 import { ACCRUAL_LABELS } from "@/lib/leave/rules";
 
-export const metadata: Metadata = { title: "Leave set-up · HRMS" };
+export const metadata: Metadata = { title: "Leave set-up" };
 
 export default function LeaveSetupPage(props: PageProps<"/leave/setup">) {
   return (

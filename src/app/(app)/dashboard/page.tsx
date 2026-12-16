@@ -1,4 +1,4 @@
-import { Blocks, Building2, UserRound } from "lucide-react";
+import { Building2, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -14,8 +14,13 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { staleVoucherCount } from "@/lib/forms/vouchers";
 import { EmployeeHome } from "@/components/dashboard/employee-home";
+import { WelcomeBanner } from "@/components/dashboard/welcome-banner";
+import { NAV_ICONS } from "@/components/shell/nav-icons";
+import { focusRing } from "@/components/ui/focus";
+import { buildNavigation } from "@/lib/navigation";
+import { cn } from "@/lib/ui/cn";
 
-export const metadata: Metadata = { title: "Dashboard · HRMS" };
+export const metadata: Metadata = { title: "Dashboard" };
 
 // Any of these means the person works on HR or administration, not only on themselves.
 const HR_AREAS = ["job:read", "application:read", "user:read", "employee:read", "attendance:read", "leave:read", "report:read"] as const;
@@ -28,8 +33,7 @@ export default function DashboardPage() {
   );
 }
 
-// Only real information is shown here. Metric cards (headcount, attendance, open jobs...) are added
-// by each module when it ships, from real records; nothing is invented in the meantime.
+// Only real information is shown here: the areas this person may open (the same list as the sidebar) and their account.
 async function DashboardContent() {
   const auth = await getCurrentAuth();
   if (!auth) redirect("/login?next=%2Fdashboard&reason=expired");
@@ -57,21 +61,44 @@ async function DashboardContent() {
   const isStaffAdmin = HR_AREAS.some((p) => auth.permissions.has(p));
   if (!isStaffAdmin) {
     const role = auth.roleKeys.find(isRoleKey);
-    return <EmployeeHome firstName={firstName} organizationName={auth.organization?.name ?? ""} roleLabel={role ? ROLE_LABELS[role] : "Employee"} />;
+    return <EmployeeHome firstName={firstName} organizationName={auth.organization.name} orgSlug={auth.organization.slug} roleLabel={role ? ROLE_LABELS[role] : "Employee"} />;
   }
 
   // The Super Admin (org:update) is warned of vouchers nobody else can approve (design 6.4).
   const stuck = auth.permissions.has("org:update") ? await staleVoucherCount(getAuthRuntime().db, auth) : 0;
 
+  const areas = buildNavigation(auth.permissions).filter((item) => item.key !== "dashboard");
+
   return (
     <div className="space-y-6">
-      <PageHeader title={`Welcome, ${firstName}`} description={auth.organization ? `Your workspace at ${auth.organization.name}.` : "You are not in an organisation yet."} />
+      <WelcomeBanner firstName={firstName} description={`Your workspace at ${auth.organization.name}.`} orgSlug={auth.organization.slug} />
       {stuck > 0 && (
         <Alert tone="warning">
           {stuck} voucher{stuck === 1 ? " is" : "s are"} waiting because nobody else can approve {stuck === 1 ? "it" : "them"}.{" "}
           <Link href="/vouchers" className="font-medium underline">Open Vouchers</Link>
         </Alert>
       )}
+
+      <nav aria-label="Your areas">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {areas.map((item) => {
+            const Icon = NAV_ICONS[item.key];
+            return (
+              <li key={item.key}>
+                <Link
+                  href={item.href}
+                  className={cn("flex h-full items-center gap-3 rounded-[10px] border border-border bg-surface p-3 text-sm font-medium text-fg transition-colors hover:border-accent sm:p-4", focusRing)}
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft">
+                    <Icon className="size-[18px] text-accent-fg" aria-hidden />
+                  </span>
+                  <span className="min-w-0">{item.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -114,21 +141,11 @@ async function DashboardContent() {
                   <span className="text-fg-muted">No roles assigned</span>
                 )}
               </Row>
-              <Row label="Permissions">
-                <span className="tabular">{auth.permissions.size}</span>
-              </Row>
             </dl>
           </CardBody>
         </Card>
       </div>
 
-      <Card>
-        <EmptyState
-          icon={Blocks}
-          title="HR modules arrive one at a time"
-          description="Employees, recruitment, attendance, leave and the other modules will appear in the sidebar as each one is released and tested. Figures on this page will come only from real records."
-        />
-      </Card>
     </div>
   );
 }
@@ -149,8 +166,7 @@ function DashboardSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
       <div className="space-y-2">
-        <Skeleton className="h-7 w-56" />
-        <Skeleton className="h-4 w-72" />
+        <Skeleton className="h-28 rounded-xl sm:h-32" />
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Skeleton className="h-40" />

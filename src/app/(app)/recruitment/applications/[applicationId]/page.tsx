@@ -26,7 +26,7 @@ import { getOrganizationSettings } from "@/lib/recruitment/jobs";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/recruitment/labels";
 import { STAGE_LABELS } from "@/lib/recruitment/stages";
 
-export const metadata: Metadata = { title: "Application · HRMS" };
+export const metadata: Metadata = { title: "Application" };
 
 export default function ApplicationPage(props: PageProps<"/recruitment/applications/[applicationId]">) {
   return (

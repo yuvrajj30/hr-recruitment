@@ -15,7 +15,7 @@ import { RecruitmentError } from "@/lib/recruitment/errors";
 import { getAttendanceReport, getHeadcountReport, getHiringReport, getLeaveReport, getReportSetup, getTaskReport } from "@/lib/reports/reports";
 import { defaultPeriod, type ReportKind } from "@/lib/reports/rules";
 
-export const metadata: Metadata = { title: "Reports · HRMS" };
+export const metadata: Metadata = { title: "Reports" };
 
 export default function ReportsPage() {
   return (

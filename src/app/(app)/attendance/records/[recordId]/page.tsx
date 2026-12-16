@@ -18,7 +18,7 @@ import { getCurrentAuth } from "@/lib/auth/server-session";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { formatDate, formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Attendance record · HRMS" };
+export const metadata: Metadata = { title: "Attendance record" };
 
 export default function RecordPage(props: PageProps<"/attendance/records/[recordId]">) {
   return (

@@ -22,7 +22,7 @@ import { getJob, getOrganizationSettings, type JobDetail } from "@/lib/recruitme
 import { PIPELINE_STAGES } from "@/lib/recruitment/stages";
 import { EMPLOYMENT_TYPE_LABELS, formatDate, formatDateTime, formatPay, VISIBILITY_LABELS, WORK_MODE_LABELS } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Job opening · HRMS" };
+export const metadata: Metadata = { title: "Job opening" };
 
 export default function JobPage(props: PageProps<"/recruitment/jobs/[jobId]">) {
   return (

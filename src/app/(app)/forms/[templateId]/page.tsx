@@ -20,7 +20,7 @@ import { getTemplate, type TemplateDetail } from "@/lib/forms/templates";
 import { RecruitmentError } from "@/lib/recruitment/errors";
 import { formatDateTime } from "@/lib/recruitment/labels";
 
-export const metadata: Metadata = { title: "Form · HRMS" };
+export const metadata: Metadata = { title: "Form" };
 
 export default function FormPage(props: PageProps<"/forms/[templateId]">) {
   return (

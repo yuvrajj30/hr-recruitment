@@ -13,7 +13,7 @@ import { getAuthRuntime } from "@/lib/auth/runtime";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { raiseForOptions } from "@/lib/forms/vouchers";
 
-export const metadata: Metadata = { title: "Raise a voucher for someone · HRMS" };
+export const metadata: Metadata = { title: "Raise a voucher for someone" };
 
 export default function RaiseForPage() {
   return (

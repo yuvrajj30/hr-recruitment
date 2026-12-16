@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { acceptInvitationAction, joinInvitationAction } from "@/app/invite/actions";
 import { AcceptInvitationForm, JoinInvitationForm, SignOutToContinue } from "@/components/users/accept-invitation-form";
+import { LogoBadge } from "@/components/brand/logo";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,7 +23,7 @@ import { invitationDelivery } from "@/lib/users/runtime";
 //   * Signed in as someone else: says so, and offers signing out.
 // An invalid, expired, used or revoked link gets one neutral message.
 
-export const metadata: Metadata = { title: "Accept invitation · HRMS", robots: { index: false, follow: false }, referrer: "same-origin" };
+export const metadata: Metadata = { title: "Accept invitation", robots: { index: false, follow: false }, referrer: "same-origin" };
 
 export default function InvitePage(props: PageProps<"/invite/[token]">) {
   return (
@@ -58,10 +59,8 @@ async function Invitation({ params }: { params: Promise<{ token: string }> }) {
   return (
     <div className="space-y-6">
       <div className="text-center">
-        <span aria-hidden className="mx-auto flex size-10 items-center justify-center rounded-[10px] bg-accent text-base font-bold text-on-accent">
-          H
-        </span>
-        <h1 className="mt-4 text-xl font-semibold tracking-tight">Join {view.organizationName}</h1>
+        <LogoBadge className="mx-auto h-28 w-auto" />
+        <h1 className="mt-5 font-display text-xl font-bold tracking-tight">Join {view.organizationName}</h1>
         <p className="mt-1 text-sm text-fg-muted">
           {view.email} has been invited as {roleArticle(ROLE_LABELS[view.role])} {ROLE_LABELS[view.role]}.
         </p>
@@ -84,7 +83,7 @@ async function Invitation({ params }: { params: Promise<{ token: string }> }) {
       ) : (
         <>
           <div className={card}>
-            <h2 className="text-sm font-semibold text-fg">Already have a CafeOS account?</h2>
+            <h2 className="text-sm font-semibold text-fg">Already have an account?</h2>
             <p className="text-sm text-fg-muted">Sign in with {view.email}, then accept the invitation. Your password stays the same.</p>
             <Button variant="secondary" asChild className="w-full">
               <Link href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}>Sign in to accept</Link>
