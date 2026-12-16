@@ -746,3 +746,59 @@ word-for-word comparison; `tests/db/auth-throttle.test.ts` no longer draws an IP
 
 Not checked: `prisma migrate diff` (the schema drift check) was not run in this session. The migrations change
 functions, policies, one partial index and triggers, none of which the Prisma schema describes.
+
+## WP6: privacy (17 Dec 2026)
+
+Branch `m7/wp6-wp7`. Every factual sentence of the candidate notice (version `2026-12-2`) was compared with the code by
+two readers, and each suspected mismatch was checked by another. The notice page itself was **not** changed: it is with
+the legal reviewer. Proposed wording: `docs/privacy/candidate-notice-proposed-changes.md` (P1 to P9).
+
+| What the notice says | True? | What makes it true, or the gap | Test |
+| --- | --- | --- | --- |
+| Only HR staff see the application, resume, notes, feedback, screening answers | Yes | Row-level security: the organisation's Super Admins and HR Managers only; files only through checked, audited downloads | `candidate-tenant-isolation`, `row-level-security`, `recruitment-applications` |
+| The list of details collected | Yes, incomplete | Decision reasons and interview arrangements are missing (P2) | `pipeline-rules` |
+| No date of birth, identity numbers or health information asked | Yes | No such field; screening forms refuse such questions. A resume can still contain them | `screening-forms` |
+| No IP address or browser recorded when applying | Yes for the address itself | The public form writes neither to the action log. Coded fingerprints were not mentioned and not always deleted: deletion **fixed**, wording P1 | `candidate-privacy`, `screening-removal` |
+| Fingerprint of a screening link visitor deleted within about a day | Yes | Daily job (`app_rform_housekeeping`) | `screening-removal` |
+| Used only for the job applied for | **No** | Applications of one person are shown together (P3) | none |
+| Not sold, not shared, no tracking | Yes | No analytics or sharing code exists; the rest is the owner's promise | none |
+| At least 18 | Partly | The applicant's own confirmation is stored | `candidate-privacy` |
+| Details and resume removed N months after the last application closed | Yes | Daily job; only once HR has closed every application (P7) | `retention-and-limits`, `candidate-privacy` |
+| Backups gone within a further 30 days | Yes, one exception | 29-day cut-off; the last good backup is kept if backups stop (P4) | `backup-expiry` |
+| What remains identifies nobody | **Too strong** | Name, contact details, files and free text go; reference number, dates and action log stay (P5, P6) | `candidate-privacy`, `screening-removal`, `evaluation-removal` |
+| A hired person's details become employee records | **No** | Nothing is copied; the candidate record stays (P8) | none |
+| You can ask what is held, or for removal | By hand | HR can view and remove; someone must answer the requests | `candidate-privacy` |
+| You can ask for corrections | **Not possible in the app** | HR has no screen to correct candidate details (P9) | none |
+
+- **Fixed:** migration `20261217000000_apply_rate_rows_daily_delete` (TEST database only, 86 there). The daily job deletes
+  the coded fingerprints of the application form after an hour, as it already did for screening links.
+- **A reported mismatch that was wrong:** one reader claimed an applicant's IP address stays in the action log. It does
+  not: the public form passes none, and `candidate-privacy.test.ts` checks that both columns are empty.
+- **Retention and removal end to end:** covered by the tests named above (rows, files on disk, action log, backup
+  expiry by age). Not covered: removal from a real backup over 30 real days.
+- **Employee notice:** draft in `docs/privacy/employee-notice-draft.md`, with five decisions for the owner. The largest:
+  nothing about people who left is ever deleted (E1).
+
+### Can screening and evaluations stay off if the rest is released first?
+
+Not today. Any HR Manager can create and send a screening form or attach an evaluation form as soon as the version is
+live, and taking away the permission keys would break the released checks and vouchers. A switch in the settings, off by
+default, would do it: about five places refuse, and the buttons are hidden. But the new notice goes live with the code
+either way, so **waiting for the legal review is simpler than a switch**. Owner's decision.
+
+## WP7: build, start-up and release scripts (17 Dec 2026)
+
+| Item | Result |
+| --- | --- |
+| Production build | Passes |
+| Start-up on the TEST database (`npm run dev:testdb -- --production`, new, port 3002) | Health check ok; strict transport header on and no `eval` in the content policy; a signed-out visitor goes to sign-in; Employee (9 pages), HR Manager and Super Admin (22 pages each) all load; session cookie is `__Host-` and Secure. Checked by a script over HTTP, not in a browser |
+| **B2** | **Closed.** On the production build, adding the same holiday twice by plain form posts answers the normal page (HTTP 200) with "There is already a holiday on that day" in its data, not the full-page error. That message appears when the page's script has loaded. The two test holidays were removed |
+| **S17** | **Closed.** The release is described in one place, `scripts/ops/release-plan.cjs`: the 29 pending migrations, the safety stops inside them (asked beforehand), and the checks afterwards. Both release scripts use it. `tests/db/release-plan.test.ts` fails when a new migration is not in the list, and runs the "after" checks on the TEST database. **The two scripts themselves were not run**: they accept only the real database |
+| **S16** | **Closed.** The test site makes its own `AUTH_SECRET` at every start |
+| **W11** | Compatible patches applied (vitest 3.2.7, typescript-eslint and others; no change to what serves requests): 14 reports became 6. The rest are the test tool and the Prisma command line, whose offered fix is an older Prisma |
+
+Found on the way: `20261207070000` closes every open invitation. The release must tell the owner to invite those people
+again; the preflight now counts them.
+
+Checked: full suite on the TEST database (103 files, 1031 tests), type check and lint clean. An independent read-only
+review (one reader for the scripts and the migration, one for the documents) reported no defect.
