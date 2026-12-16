@@ -109,6 +109,15 @@ describe.skipIf(!enabled)("screening forms: removal and housekeeping (test datab
     expect(norm(live.replace(EVAL_BLOCK, "").replace(BLOCK, ""))).toBe(norm(fixture));
   });
 
+  it("the housekeeping function is its first definition plus the block for the application form's counters", async () => {
+    const live = (await w.raw.query(`SELECT prosrc FROM pg_proc WHERE oid = 'app_rform_housekeeping()'::regprocedure`)).rows[0].prosrc as string;
+    const block = /  -- BEGIN apply block[\s\S]*?-- END apply block\n/;
+    expect(live).toMatch(block);
+    const first = readFileSync(path.join(__dirname, "..", "..", "prisma", "migrations", "20261204000300_screening_removal", "migration.sql"), "utf8");
+    const from = first.indexOf('CREATE FUNCTION "app_rform_housekeeping"()');
+    expect(live.replace(block, "")).toBe(first.slice(first.indexOf("$$", from) + 2, first.indexOf("$$ LANGUAGE", from)));
+  });
+
   it("housekeeping expires old links, deletes day-old staged uploads and is refused outside maintenance", async () => {
     const c = await w.candidate("b", "UNDER_REVIEW", "Farah");
     const t = await w.rawTemplate("b");
@@ -129,6 +138,11 @@ describe.skipIf(!enabled)("screening forms: removal and housekeeping (test datab
       VALUES ('address', 'open', $1, now() - $2::interval) RETURNING id`, [sha(randomUUID()), age])).rows[0].id as string;
     const oldEvent = await rate("2 hours");
     const newEvent = await rate("5 minutes");
+    // The counters of the public application form are cleared by the same daily step.
+    const apply = async (age: string) => (await w.raw.query(`INSERT INTO public_apply_rate_events (bucket, key_hash, created_at)
+      VALUES ('email', $1, now() - $2::interval) RETURNING id::text`, [sha(randomUUID()), age])).rows[0].id as string;
+    const oldApply = await apply("2 hours");
+    const newApply = await apply("5 minutes");
 
     for (const who of ["hr", "sa"] as const) {
       expect((await w.as("b", who, `SELECT * FROM app_rform_housekeeping()`)).error).toMatch(/permission denied|not allowed/);
@@ -143,6 +157,9 @@ describe.skipIf(!enabled)("screening forms: removal and housekeeping (test datab
     expect(links).toEqual({ [old]: ["EXPIRED", true], [fresh]: ["PENDING", false], [ended]: ["CANCELLED", true] });
     const events = (await w.raw.query(`SELECT id FROM form_link_rate_events WHERE id = ANY($1)`, [[oldEvent, newEvent]])).rows.map((x) => x.id);
     expect(events).toEqual([newEvent]);
+    const applies = (await w.raw.query(`SELECT id::text FROM public_apply_rate_events WHERE id::text = ANY($1)`, [[oldApply, newApply]])).rows.map((x) => x.id);
+    expect(applies).toEqual([newApply]);
+    await w.raw.query(`DELETE FROM public_apply_rate_events WHERE id::text = $1`, [newApply]);
 
     // The disk sweep's question: which of these files does a row still refer to?
     const doc = skey();

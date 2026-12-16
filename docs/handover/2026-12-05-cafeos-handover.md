@@ -12,35 +12,24 @@ It contains no passwords, connection strings or personal data. Those live in git
 
 ## 0. Start here: current state and the very next step
 
-**Updated 6 Dec 2026 (night): step 5, two test fixes and the M3/M4 follow-up merged; invitation hardening merged; nothing released.**
+**Updated 17 Dec 2026.** Form Builder steps 4 and 5, invitation hardening and the Milestone 7 fixes are in `main`.
+**Nothing since 3 Dec is released.**
 
-**Done since the 5 Dec report:**
-- The audit branch was merged into `main` as **50068f9 (PR #11)**.
-- **The owner ran `npm run db:verify-roles` on the real database on 5 Dec, and every check passed.**
-- **Form Builder step 5 (interview evaluation forms, §3a)** was reviewed twice and merged as **5ac49be (PR #12)**.
-- **Invitation test fix** merged as **a051703 (PR #13)**. `tests/db/invitation-acceptance.test.ts` used to lock itself out when the full suite ran twice within 15 minutes, because it always signed in from one address. Each test world now uses its own random documentation address (`2001:db8::/32`).
-- **Evaluation follow-up (M3, M4)** merged as **4c8fd53 (PR #16)**: a draft save with no evaluation keeps the saved draft (migration `20261206000000_feedback_draft_keep`), plus six race tests.
-- **Invitation hardening** (§4, "Invitation hardening") merged as **2c92aff (PR #17)**, with 2 migrations on the TEST DB only.
-- **Sunday leave test fix** merged as **9111b2f (PR #14)**. Two leave tests used to fail on Sundays. They now pass on a Sunday (checked 6 Dec), and a failed run can no longer leave a leave request behind.
+- **`main`:** c1c7151 (PR #36, 9 Dec), 85 migrations. Branch `m7/wp6-wp7` adds one more and the release scripts.
+- **Real database (`hr_recruitment`):** 57 migrations, by the record of the 3 Dec release. **29 are pending** (the list
+  is in `scripts/ops/release-plan.cjs`).
+- **Test database (`hr_recruitment_test`):** all 86. Only one session may run the database tests at a time.
+- **Main checkout** `C:\Projects\hr-recruitment` stays on 31c8a11 until the release (section 5).
+- **Findings, fixes and what is open:** `docs/handover/2026-12-07-release-readiness.md`.
 
-**Where things are:**
-- **`main`:** 2c92aff, with 70 migrations (the 57 released, step 4's 5, the audit's 1, step 5's 5, and invitation hardening's 2).
-- **Main checkout:** `C:\Projects\hr-recruitment` is on `main` at 31c8a11 and clean. It is deliberately not pulled (see section 5).
-- **Real database (`hr_recruitment`):** 57 migrations applied. None of the step-4, audit or step-5 migrations are on it.
-- **Test database (`hr_recruitment_test`):** all 70 migrations applied. It also holds a browser-check organisation, "Invite Check Cafe", made on 6 Dec.
+**Release hold (owner, 6 Dec):** a lawyer reviews the candidate privacy notice first. **Do not release steps 4 and 5
+to the real database until the owner approves.** For the reviewer: `docs/privacy/candidate-notice-proposed-changes.md`.
 
-**Working notes for agents:**
-- **Only one session may run the DB tests at a time.** They share `hr_recruitment_test`.
-- The two known test flakes (Sunday leave tests, invitation lockout on back-to-back runs) are fixed. Each fix was checked by running its own file repeatedly; the full suite has not yet been run twice in a row since.
-
-**Release hold (owner decision, 6 Dec):** the owner is arranging a **qualified legal review of both candidate privacy notices**: `2026-12-1` (step 4) and `2026-12-2` (step 5). **Do not release step 4 or step 5 to the real database until the owner approves.** All database work stays on the test database until then.
-
-**Exact next steps, in order:**
-1. **Legal review of both candidate privacy notices.** The owner arranges it; agents wait for the owner's approval.
-2. **Release step 4 and the audit migration to the real database** (section 5, steps 3-5). The owner runs it, after approval.
-3. **Release step 5 separately** after that (§3a, "Release").
-4. **Employee privacy notice** for staff-authored feedback: open, not built (§7).
-5. **Milestone 7, release readiness** (§7).
+**Next steps, in order:**
+1. Legal review; then put the approved wording on the notice page and raise its version.
+2. The owner's decisions on the employee notice (`docs/privacy/employee-notice-draft.md`).
+3. The server: choose a provider and practise the move with test data (work package 8).
+4. The release (section 5), in a session of its own.
 
 ---
 
@@ -289,25 +278,41 @@ Owner decisions: existing accounts **sign in to join**, a **daily limit** on lin
 
 ---
 
-## 5. What must happen to release step 4 (+ the audit migration) to the real database
+## 5. Release checklist (real database)
 
-The owner does each step themselves; agents may not run real-DB changes.
+Only after the owner's approval of the notice, in a session of its own, with the owner's go-ahead for each numbered
+step. All 29 migrations are released together: later ones build on steps 4 and 5, so those can no longer go separately.
 
-1. **Legal review of the privacy notice wording** (the owner is arranging a qualified legal review, 6 Dec; it covers `2026-12-1` here and `2026-12-2` for step 5) (`/careers/<org>/privacy`, version `2026-12-1`): screening answers and files, the yes/no answers kept for counts after removal, and the address fingerprint.
-2. Merge `audit/2026-12-05` (after review).
-3. **Update the release scripts** `scripts/ops/release-preflight.cjs` and `release-migrate.cjs`: set `EXPECTED_PENDING` to the 6 new migrations:
-   - `20261204000000_screening_tables`
-   - `20261204000010_screening_trigger_fix`
-   - `20261204000100_screening_builder`
-   - `20261204000200_screening_links`
-   - `20261204000300_screening_removal`
-   - `20261205000000_screening_submit_notice`
+**Before the day**
+1. The approved notice wording is in `main`, with its new version number. The full test suite passes.
+2. Email is set up in the real `.env`: without it nobody can be invited. Use a new mail app password.
+3. Everyone has been told when the application will be closed. Open invitations will be cancelled (step 6).
 
-   Update the post-checks too: `hr_maintenance` should now run 10 functions.
-4. **Preflight** (read-only), then **backup**, a **restore-verify**, and a **rehearsal on the restored copy**. Then **release-migrate**, then the post-checks.
-5. **Only after the migrations are applied:** pull `main` into the main checkout `C:\Projects\hr-recruitment` (it runs the live app and the daily job), then run `npx prisma generate`, `npx next typegen` and `npm run build`.
-   - **Do not pull earlier:** the new application page reads screening columns the real DB doesn't have yet.
-   - The owner chose (5 Dec) to keep the main checkout on `31c8a11` until then.
+**On the day**
+
+| # | Step | Check before going on |
+| --- | --- | --- |
+| 1 | In a separate worktree of the release commit (not the main checkout), with the real settings files: `npm ci`, `npx prisma generate` | Git shows no changes |
+| 2 | Stop the application and disable both scheduled tasks in the folder `CafeOS` | |
+| 3 | `node scripts/ops/release-preflight.cjs` (only reads) | Every line PASS. It names the number of open invitations that will be cancelled: write down whom to invite again |
+| 4 | `node scripts/ops/db-backup.cjs before-release-<date>` and `node scripts/ops/storage-backup.cjs` | Both PASS |
+| 5 | **Rehearse:** restore that dump into a new database, apply the migrations there, compare, drop it | No migration stops; row counts unchanged |
+| 6 | `node scripts/ops/release-migrate.cjs` (needs the backup of step 4, less than 3 hours old) | Every check after it is PASS |
+| 7 | Main checkout: `git pull`, `npm ci`, `npx prisma generate`, `npx next typegen`, `npm run build` | Build passes. **Never pull before step 6**: the new pages read columns the old database does not have |
+| 8 | `npm run db:verify-roles` and `npm run db:verify-extra` | All PASS |
+| 9 | Start the application | `/api/health` answers ok; sign in as each role; open a candidate, download a resume, open the notice page and check its version |
+| 10 | Enable the scheduled tasks and run the daily housekeeping once | `STATUS-daily.txt` starts with OK |
+| 11 | Invite again the people of step 3 | |
+
+**Going back**
+- **A migration stops in step 6:** it changed nothing, but the ones before it stay applied. Keep the application
+  stopped, fix the cause, run the release again. Do not edit an applied migration.
+- **A check fails before anyone has used the new version:** restore the backup of step 4 (`docs/runbooks/restore.md`,
+  including the database rights and `ANALYZE`), and leave the main checkout on 31c8a11 (rebuild it if step 7 was done).
+- **After people have entered data:** do not restore, it would lose their work. Fix forward with a new migration.
+
+The old application must not run on the new database: it would break on saving interview feedback, whose table the
+application can no longer write directly.
 
 ---
 
