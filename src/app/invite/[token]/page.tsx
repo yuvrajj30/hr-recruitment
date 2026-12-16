@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { getAuthRuntime } from "@/lib/auth/runtime";
+import { BRAND } from "@/lib/brand";
 import { getCurrentAuth } from "@/lib/auth/server-session";
 import { lookupInvitation, LINK_NOT_VALID } from "@/lib/users/accept";
 import { roleArticle } from "@/lib/users/invitation-email";
@@ -23,7 +24,7 @@ import { invitationDelivery } from "@/lib/users/runtime";
 //   * Signed in as someone else: says so, and offers signing out.
 // An invalid, expired, used or revoked link gets one neutral message.
 
-export const metadata: Metadata = { title: "Accept invitation", robots: { index: false, follow: false }, referrer: "same-origin" };
+export const metadata: Metadata = { title: { absolute: "Accept invitation" }, robots: { index: false, follow: false }, referrer: "same-origin" };
 
 export default function InvitePage(props: PageProps<"/invite/[token]">) {
   return (
@@ -59,8 +60,9 @@ async function Invitation({ params }: { params: Promise<{ token: string }> }) {
   return (
     <div className="space-y-6">
       <div className="text-center">
-        <LogoBadge className="mx-auto h-28 w-auto" />
-        <h1 className="mt-5 font-display text-xl font-bold tracking-tight">Join {view.organizationName}</h1>
+        {/* Only on the cafe's own invitations. The link lookup gives the organisation's name, not its slug. */}
+        {view.organizationName === BRAND.name && <LogoBadge className="mx-auto mb-5 h-28 w-auto" />}
+        <h1 className="font-display text-xl font-bold tracking-tight">Join {view.organizationName}</h1>
         <p className="mt-1 text-sm text-fg-muted">
           {view.email} has been invited as {roleArticle(ROLE_LABELS[view.role])} {ROLE_LABELS[view.role]}.
         </p>
