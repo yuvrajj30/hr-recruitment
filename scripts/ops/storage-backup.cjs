@@ -9,13 +9,17 @@
 //   it is complete and verified; on any failure the partial folder is removed.
 // - A file deleted while the backup runs (the retention job removing a candidate) is left out and counted, not
 //   treated as an error: it is gone legitimately.
+// - A file unchanged since the previous backup is a HARD LINK to that backup's copy, not a second copy, so 30 days
+//   of backups take about the room of the store plus what changed. The previous copy is checked before it is linked.
+//   Deleting an old backup never touches a newer one.
 // - It refuses to start without room for two copies of the store.
 // Prints only counts and the backup folder name.
 "use strict";
+process.umask(0o077); // backups hold personal data: only the account that makes them may read them
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
+const { backupFolder, prepareBackupFolder } = require("./backup-folder.cjs");
 const req = (m) => require(require.resolve(m, { paths: [process.cwd()] }));
 let partial = null;
 const stop = (m, code = 2) => {
@@ -31,8 +35,8 @@ const isDir = (p) => fs.existsSync(p) && fs.statSync(p).isDirectory();
 if (!isDir(SRC)) stop(`file store not found: ${SRC}`);
 if (!fs.existsSync(path.join(SRC, MARKER)) && !isDir(path.join(SRC, "resumes"))) stop(`not the app's file store (no ${MARKER} or resumes/): ${SRC}`);
 
-const BACKUPS = process.env.HR_BACKUP_DIR || path.join(os.homedir(), "hr-recruitment-backups");
-fs.mkdirSync(BACKUPS, { recursive: true });
+const BACKUPS = backupFolder();
+try { prepareBackupFolder(BACKUPS); } catch (e) { stop(e.message); }
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
 const DEST = path.join(BACKUPS, `storage-private-${stamp}`);
 if (fs.existsSync(DEST) || fs.existsSync(DEST + ".partial")) stop("backup folder already exists: " + DEST);
@@ -49,6 +53,24 @@ function walk(dir, base = dir) {
 }
 const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 
+// The newest completed backup's manifest: path -> { sha256, file }.
+function previousCopies() {
+  const folders = fs.readdirSync(BACKUPS).filter((n) => /^storage-private-[0-9A-Za-z]+$/.test(n)).sort().reverse();
+  for (const name of folders) {
+    const folder = path.join(BACKUPS, name);
+    try {
+      const { files } = JSON.parse(fs.readFileSync(path.join(folder, "manifest.json"), "utf8"));
+      return new Map(files.map((m) => [m.path, { sha256: m.sha256, file: path.join(folder, "private", m.path) }]));
+    } catch { /* unreadable: try the one before */ }
+  }
+  return new Map();
+}
+// True when the unchanged file could be linked from the previous backup instead of copied.
+function linkFromPrevious(old, from, to) {
+  if (!old || !fs.existsSync(old.file) || sha(from) !== old.sha256 || sha(old.file) !== old.sha256) return false;
+  try { fs.linkSync(old.file, to); return true; } catch { return false; } // no hard links on this disk: copy
+}
+
 try {
   const listed = walk(SRC).sort();
   const sizes = listed.map((rel) => { try { return fs.statSync(path.join(SRC, rel)).size; } catch (e) { if (gone(e)) return 0; throw e; } });
@@ -59,13 +81,14 @@ try {
   partial = DEST + ".partial";
   fs.mkdirSync(path.join(partial, "private"), { recursive: true });
   const manifest = [];
+  const previous = previousCopies();
   let removedMeanwhile = 0;
   for (const rel of listed) {
     const from = path.join(SRC, rel);
     const to = path.join(partial, "private", rel);
     try {
       fs.mkdirSync(path.dirname(to), { recursive: true });
-      fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+      if (!linkFromPrevious(previous.get(rel), from, to)) fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
     } catch (e) {
       if (gone(e)) { removedMeanwhile++; continue; } // deleted by the retention job while we ran
       throw e;

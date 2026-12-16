@@ -11,9 +11,12 @@
 // pair to restore from. That only happens when backups have stopped; the daily job then reports the stale backups
 // (scripts/ops/backup-status.cjs), and someone has to act. Half-written leftovers (*.partial) of a failed run are
 // deleted after one day. Folder: HR_BACKUP_DIR, or ~/hr-recruitment-backups.
+// A backup's age is the time in its name (scripts/ops/backup-folder.cjs). Nothing is deleted from a folder without the
+// marker file that the backup scripts leave there. In a marked folder EVERY old .dump expires, also one made by hand
+// under another name: it holds the same people's data, and the notice makes no exception for it.
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { MARKER, backupFolder, backupTime, hasMarker } from "./ops/backup-folder.cjs";
 import { BACKUP_RETENTION_DAYS } from "../src/lib/recruitment/privacy-rules";
 
 // `verified` (directories only): the file backup's manifest and its checksum are there.
@@ -42,12 +45,16 @@ export function expiredBackups(entries: Entry[], now: Date, retentionDays: numbe
 
 function main() {
   const apply = process.argv.includes("--apply");
-  const dir = process.env.HR_BACKUP_DIR?.trim() || path.join(os.homedir(), "hr-recruitment-backups");
+  const dir = backupFolder();
+  if (apply && !hasMarker(dir)) {
+    console.error(`STOPPED: ${dir} has no ${MARKER} file, so it may not be the backup folder. Nothing was deleted. The next backup made there adds the file.`);
+    process.exit(2);
+  }
   const entries: Entry[] = readdirSync(dir).map((name) => {
     const full = path.join(dir, name);
     const st = statSync(full);
     const isDir = st.isDirectory();
-    return { name, full, mtime: st.mtime, dir: isDir, verified: isDir && existsSync(path.join(full, "manifest.json.sha256")) };
+    return { name, full, mtime: new Date(backupTime(name, st.mtimeMs)), dir: isDir, verified: isDir && existsSync(path.join(full, "manifest.json.sha256")) };
   });
   const expired = expiredBackups(entries, new Date(), DELETE_AFTER_DAYS);
   if (expired.length === 0) {

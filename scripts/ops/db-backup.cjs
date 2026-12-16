@@ -6,11 +6,13 @@
 // leftover .partial is deleted by the backup-expiry job after 30 days like any backup). Never overwrites a file.
 // Verify a backup with: node scripts/tz-ops/tz-restore-verify.cjs --dump <file>
 "use strict";
+process.umask(0o077); // backups hold personal data: only the account that makes them may read them
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const cp = require("child_process");
+const { findPgTool } = require("./pg-tools.cjs");
+const { backupFolder, prepareBackupFolder } = require("./backup-folder.cjs");
 const req = (m) => require(require.resolve(m, { paths: [process.cwd()] }));
 let partial = null;
 const stop = (m) => {
@@ -27,13 +29,11 @@ if (!process.env.MIGRATION_DATABASE_URL) stop("MIGRATION_DATABASE_URL is missing
 let u;
 try { u = new URL(process.env.MIGRATION_DATABASE_URL); } catch { stop("MIGRATION_DATABASE_URL in .env is not a valid address"); }
 if (u.pathname !== "/hr_recruitment" || decodeURIComponent(u.username) !== "hr_app") stop("expected hr_app on hr_recruitment");
-const root = "C:\\Program Files\\PostgreSQL";
-const versions = fs.existsSync(root) ? fs.readdirSync(root).filter((d) => /^\d+$/.test(d)).sort((a, b) => b - a) : [];
-if (!versions.length || !fs.existsSync(path.join(root, versions[0], "bin", "pg_dump.exe"))) stop(`pg_dump.exe not found under ${root}\\<version>\\bin`);
-const bin = path.join(root, versions[0], "bin");
+let pgDump, pgRestore;
+try { pgDump = findPgTool("pg_dump"); pgRestore = findPgTool("pg_restore"); } catch (e) { stop(e.message); }
 const env = { ...process.env, PGPASSWORD: decodeURIComponent(u.password) };
-const dir = process.env.HR_BACKUP_DIR || path.join(os.homedir(), "hr-recruitment-backups");
-fs.mkdirSync(dir, { recursive: true });
+const dir = backupFolder();
+try { prepareBackupFolder(dir); } catch (e) { stop(e.message); }
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
 const file = path.join(dir, `hr_recruitment-${label}-${stamp}.dump`);
 if (fs.existsSync(file) || fs.existsSync(file + ".partial")) stop("file exists: " + file);
@@ -42,10 +42,10 @@ const st = fs.statfsSync(dir);
 if (st.bavail * st.bsize < 200 * 1024 * 1024) stop(`not enough free space in ${dir} (need 200 MB)`);
 partial = file + ".partial";
 
-let r = cp.spawnSync(path.join(bin, "pg_dump.exe"), ["--format=custom", "--no-password", "--host", u.hostname, "--port", u.port || "5432",
+let r = cp.spawnSync(pgDump, ["--format=custom", "--no-password", "--host", u.hostname, "--port", u.port || "5432",
   "--username", "hr_app", "--dbname", "hr_recruitment", "--file", partial], { env, encoding: "utf8" });
 if (r.status !== 0) stop("pg_dump failed: " + (r.stderr || "").slice(0, 300));
-r = cp.spawnSync(path.join(bin, "pg_restore.exe"), ["--list", partial], { encoding: "utf8", maxBuffer: 1 << 26 });
+r = cp.spawnSync(pgRestore, ["--list", partial], { encoding: "utf8", maxBuffer: 1 << 26 });
 if (r.status !== 0) stop("pg_restore --list failed: the backup is not readable");
 const entries = r.stdout.split("\n").filter((l) => / TABLE DATA /.test(l)).length;
 if (entries === 0) stop("the backup lists no table data");

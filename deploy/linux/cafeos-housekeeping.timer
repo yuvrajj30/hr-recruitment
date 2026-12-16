@@ -1,0 +1,10 @@
+# /etc/systemd/system/cafeos-housekeeping.timer — 10:00 India time every day; a missed run happens at next start.
+[Unit]
+Description=CafeOS daily housekeeping, 10:00 IST
+
+[Timer]
+OnCalendar=*-*-* 10:00:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target

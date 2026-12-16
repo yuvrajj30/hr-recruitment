@@ -1,0 +1,25 @@
+# /etc/systemd/system/cafeos-housekeeping.service — retention, backup, expiry, check, off-server copy.
+[Unit]
+Description=CafeOS daily housekeeping
+After=network-online.target postgresql.service
+Wants=network-online.target
+OnFailure=cafeos-alert.service
+
+[Service]
+Type=oneshot
+User=cafeos
+Group=cafeos
+WorkingDirectory=/srv/cafeos/app
+Environment=FILE_STORAGE_DIR=/srv/cafeos/storage/private
+Environment=HR_BACKUP_DIR=/srv/cafeos/backups
+Environment=HR_LOG_DIR=/srv/cafeos/logs
+# The app itself, not the public address (which may ask for a password while practising).
+Environment=HR_HEALTH_URL=http://127.0.0.1:3000/api/health
+# Off-server destination and monitor address (see backup.env.example). Readable by root only.
+EnvironmentFile=-/etc/cafeos/backup.env
+ExecStart=/usr/bin/node scripts/ops/run-job.cjs daily
+TimeoutStartSec=2h
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

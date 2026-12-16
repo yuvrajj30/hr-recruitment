@@ -50,8 +50,7 @@ const DUMP = opt("--dump") || newest(/^hr_recruitment-before-tz-correction-.*\.d
 if (!DUMP || !fs.existsSync(DUMP)) stop("no backup file found");
 const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").toLowerCase();
 const COPY = `hr_recruitment_restore_verify_${stamp}`;
-const root = "C:\\Program Files\\PostgreSQL";
-const bin = path.join(root, fs.readdirSync(root).filter((d) => /^\d+$/.test(d)).sort((a, b) => b - a)[0], "bin");
+const pgRestore = require("../ops/pg-tools.cjs").findPgTool("pg_restore");
 
 // Everything comparable about a database. Read-only; UTC so that timestamps are written the same way.
 async function describe(db) {
@@ -87,7 +86,8 @@ async function describe(db) {
 }
 
 function checkStorage() {
-  const folder = opt("--storage") || newest(/^storage-private-\d{8}t?\d*/i);
+  const files = opt("--storage") ? null : require("../ops/backup-folder.cjs").newestVerified(BACKUP_DIR).files;
+  const folder = opt("--storage") || (files && path.join(BACKUP_DIR, files.name));
   if (!folder || !fs.existsSync(path.join(folder, "manifest.json"))) { line(false, "no file backup (storage-private-*) with a manifest was found"); return; }
   const manifestFile = path.join(folder, "manifest.json");
   line(fs.readFileSync(manifestFile + ".sha256", "utf8").split(/\s+/)[0] === sha(manifestFile), `file backup manifest is intact (${path.basename(folder)})`);
@@ -117,7 +117,7 @@ function checkStorage() {
   await admin.connect();
   if ((await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [COPY])).rowCount) { await admin.end(); stop(`${COPY} already exists`); }
   await admin.query(`CREATE DATABASE "${COPY}" OWNER "hr_app"`);
-  const r = cp.spawnSync(path.join(bin, "pg_restore.exe"), ["--no-password", "--host", u.hostname, "--port", u.port || "5432", "--username", "hr_app", "--dbname", COPY, "--exit-on-error", DUMP],
+  const r = cp.spawnSync(pgRestore, ["--no-password", "--host", u.hostname, "--port", u.port || "5432", "--username", "hr_app", "--dbname", COPY, "--exit-on-error", DUMP],
     { env: { ...process.env, PGPASSWORD: decodeURIComponent(u.password) }, encoding: "utf8" });
   line(r.status === 0, "the backup restores completely, without a single error");
   if (r.status !== 0) { console.log((r.stderr || "").slice(0, 600)); }
