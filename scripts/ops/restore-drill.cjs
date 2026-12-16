@@ -71,12 +71,7 @@ const conn = ["--no-password", "--host", u.hostname, "--port", u.port || "5432",
 
 // --- PostgreSQL tools: the newest install on Windows, the PATH elsewhere -------------------------------------------
 function tool(name) {
-  if (process.platform !== "win32") return name;
-  const root = "C:\\Program Files\\PostgreSQL";
-  const versions = fs.existsSync(root) ? fs.readdirSync(root).filter((d) => /^\d+$/.test(d)).sort((a, b) => b - a) : [];
-  const exe = versions.length ? path.join(root, versions[0], "bin", name + ".exe") : "";
-  if (!exe || !fs.existsSync(exe)) stop(`${name}.exe not found under ${root}\\<version>\\bin`);
-  return exe;
+  try { return require("./pg-tools.cjs").findPgTool(name); } catch (e) { return stop(e.message); }
 }
 
 const steps = [];

@@ -1,0 +1,12 @@
+# /etc/systemd/system/cafeos-alert.service — tells the monitor when the daily job was cut off (time limit, crash,
+# server out of memory) and could not report by itself. Started by OnFailure= in cafeos-housekeeping.service.
+# A job that fails normally has already reported; a second report does no harm.
+[Unit]
+Description=Report a failed CafeOS job to the monitor
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+EnvironmentFile=-/etc/cafeos/backup.env
+# "$$" and "%%" are systemd's way to write one "$" and one "%": the shell reads the address and drops a "/" at its end.
+ExecStart=/bin/sh -c '[ -z "$$HR_ALERT_PING_URL" ] || exec curl -fsS -m 15 --retry 3 -o /dev/null "$${HR_ALERT_PING_URL%%/}/fail"'

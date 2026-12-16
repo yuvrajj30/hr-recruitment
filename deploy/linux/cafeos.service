@@ -1,0 +1,23 @@
+# /etc/systemd/system/cafeos.service — the web app. It listens only on this machine; Caddy is the way in.
+[Unit]
+Description=CafeOS web app
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+User=cafeos
+Group=cafeos
+WorkingDirectory=/srv/cafeos/app
+Environment=NODE_ENV=production
+Environment=FILE_STORAGE_DIR=/srv/cafeos/storage/private
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

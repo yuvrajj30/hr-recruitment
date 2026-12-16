@@ -1,0 +1,25 @@
+# /etc/caddy/Caddyfile — HTTPS in front of the app. Replace cafeos.example.com with your domain.
+# Check with: sudo caddy validate --config /etc/caddy/Caddyfile
+{
+	# The token of a screening link (/f/...) or an invitation (/invite/..., also inside the sign-in page's next=) is part
+	# of the address and must never be logged (Form Builder design 5.2).
+	# Do not add an access log ("log" inside the site block).
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp (/|%2[Ff])(f|invite)(/|%2[Ff])[^/?&%]+ /REDACTED
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
+cafeos.example.com {
+	# While practising with test data, uncomment to put a password in front of everything
+	# (make the hash with: caddy hash-password).
+	# basic_auth {
+	# 	practice PASTE_THE_HASH_HERE
+	# }
+	reverse_proxy 127.0.0.1:3000
+}
