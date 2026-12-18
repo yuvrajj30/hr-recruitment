@@ -12,10 +12,12 @@ Throughout: replace `cafeos.example.com` with your domain and `SERVER_IP` with t
 ## 0. Before you start
 - The server (suggested: 2 processors, 8 GB memory, 100 GB disk, India), with your SSH public key added.
 - A domain with an **A record** pointing to `SERVER_IP`.
-- A storage bucket at a **different company** from the server for off-server backups (for example Amazon S3,
-  Mumbai): public access blocked, **versioning off** (old versions would keep removed people's data), and an access
-  key that can list, read, write and delete in that bucket only.
-- Tell your legal reviewer where the server and the backup copy are.
+- A place at a **different company** from the server for off-server backups: a **shared drive in your Google
+  Workspace**, used only for these backups, and a service account that can reach that shared drive and nothing else
+  (step 8 shows how).
+- Tell your legal reviewer where the server and the backup copy are, and that Google keeps deleted files recoverable
+  by a Workspace administrator for 25 more days (the copies are encrypted; without the backup password they cannot be
+  read).
 
 ## 1. Secure the server
 Sign in once as root (`ssh root@SERVER_IP`):
@@ -49,7 +51,7 @@ Attendance, sign-in limits and link expiry all depend on it.
 PostgreSQL 17 (the version used on the PC):
 
 ```bash
-sudo apt install -y postgresql-common ca-certificates curl git restic
+sudo apt install -y postgresql-common ca-certificates curl git restic rclone
 sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
 sudo apt install -y postgresql-17
 ```
@@ -220,8 +222,31 @@ wrong); `https://cafeos.example.com` shows the sign-in page; sign in as each of 
 a file; `journalctl -u cafeos -n 50` shows no errors.
 
 ## 8. Backups, daily job and alerts
+**The Google side, once (in a browser, signed in as a Workspace administrator):**
+1. In Google Drive, make a new **shared drive** named `CafeOS backups`. Put nothing else in it, and add no people
+   apart from the administrators who need it. Its ID is the last part of its address
+   (`drive.google.com/drive/folders/THIS-PART`).
+2. At `console.cloud.google.com`, make a project (for example `cafeos-backups`), then under **APIs and services**
+   turn on the **Google Drive API**.
+3. Under **IAM and admin → Service accounts**, create a service account (for example `cafeos-backup`). It needs no
+   roles in the project. Open it, then **Keys → Add key → Create new key → JSON**. A file downloads: this key opens
+   the backups, so treat it like a password and delete it from your computer once it is on the server. (If Google
+   refuses to create the key, your organisation blocks it: a Super Admin can allow it for this one project under
+   **IAM and admin → Organisation policies → Disable service account key creation**.)
+4. Back in the shared drive, **Manage members**: add the service account's email address (it ends in
+   `.iam.gserviceaccount.com`) as **Manager**. Content manager is not enough: the job permanently deletes expired
+   copies, which only a Manager may do.
+
+**On the server:** copy the key file to the server (for example with `scp`, into your own home folder), then:
+
 ```bash
 sudo install -d -m 755 /etc/cafeos
+sudo install -o cafeos -g cafeos -m 400 ~/KEY-FILE.json /etc/cafeos/drive-service-account.json && shred -u ~/KEY-FILE.json
+```
+
+Then the settings and the backup password:
+
+```bash
 sudo cp /srv/cafeos/app/deploy/linux/backup.env.example /etc/cafeos/backup.env
 sudo chmod 600 /etc/cafeos/backup.env
 sudo nano /etc/cafeos/backup.env
@@ -230,8 +255,18 @@ sudo chown cafeos:cafeos /etc/cafeos/restic-password
 sudo chmod 400 /etc/cafeos/restic-password
 ```
 
+In `backup.env`, put in the shared drive's ID (`RCLONE_CONFIG_CAFEOSDRIVE_TEAM_DRIVE`). Leave the other rclone lines as
+they are.
+
 **Put a second copy of the restic password in your password manager.** If the server is lost and the password was
-only on it, the off-server backups cannot be opened.
+only on it, the off-server backups cannot be opened. (A lost key file is not a problem: make a new key for the same
+service account.)
+
+Check that the server reaches the shared drive (it must answer without an error, and list nothing yet):
+
+```bash
+sudo bash -c 'set -a; . /etc/cafeos/backup.env; HOME=/srv/cafeos runuser -m -u cafeos -- rclone lsd cafeosdrive:'
+```
 
 Create the off-server repository once, then turn the timer on and run it now:
 
@@ -243,6 +278,8 @@ sudo cat /srv/cafeos/logs/STATUS-daily.txt
 ```
 
 It must start with `OK`. Without an off-server destination it says `FAILED`, on purpose. Logs are in `/srv/cafeos/logs/`.
+In the shared drive, a folder `cafeos-backups` now holds files with long random names: that is the encrypted copy.
+After the first copies have expired (30 days on), check that the shared drive's **trash** stays empty.
 
 **Alerts.** Make two checks in a monitoring service of your choice:
 1. A daily "heartbeat" check; put its address in `HR_ALERT_PING_URL`. It alerts when the job fails or never runs.
@@ -297,7 +334,9 @@ Only after the legal review of the privacy notices, and after the practice run a
 2. Empty the practice server's data: `sudo systemctl stop cafeos`, drop and re-create the database
    (`sudo -u postgres dropdb hr_recruitment`, then everything from `CREATE DATABASE` to the end of
    `create-database.sql`), delete the practice files in `/srv/cafeos/storage/private` (but keep `.cafeos-storage`), the practice backups, and
-   start a new restic repository.
+   start a new restic repository: empty the practice one with
+   `sudo bash -c 'set -a; . /etc/cafeos/backup.env; HOME=/srv/cafeos runuser -m -u cafeos -- rclone purge cafeosdrive:cafeos-backups'`
+   (deleted for good, not moved to the trash), then run the `restic init` of step 8 again.
 3. On the PC: stop the app, and **turn off both its scheduled tasks** so they cannot keep working on the old copy:
    ```powershell
    Get-ScheduledTask -TaskPath '\CafeOS\' | Disable-ScheduledTask
@@ -331,7 +370,7 @@ If a file in `deploy/linux` changed, copy it again as in steps 3 and 7.
 - **One server:** if it fails, CafeOS is down until it is restored.
 - **At most a day of data** can be lost, back to the last daily backup.
 - Someone who takes over the server can also delete the off-server copies, because the job removes expired ones.
-  Protect the Hostinger and storage accounts with two-step sign-in.
+  Protect the Hostinger and Google accounts with two-step sign-in.
 - Nobody is told about repeated errors in the app's log (`journalctl -u cafeos`); look at it after every update.
 - Renewing the domain name: turn on automatic renewal. When it lapses, nobody can reach CafeOS.
 - Setting up a database from nothing (a new install without a backup) is not supported by this guide.

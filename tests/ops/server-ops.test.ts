@@ -142,6 +142,20 @@ describe("run-job.cjs", () => {
     expect(h.calls[6].args).toEqual(expect.arrayContaining(["--group-by", "", "--tag", "cafeos", "--keep-within", "29d", "--prune"]));
   });
 
+  it("hands a Google Drive destination to restic unchanged, with the rclone settings", async () => {
+    const drive = {
+      HR_RESTIC_REPOSITORY: "rclone:cafeosdrive:cafeos-backups",
+      RCLONE_CONFIG_CAFEOSDRIVE_TYPE: "drive",
+      RCLONE_CONFIG_CAFEOSDRIVE_USE_TRASH: "false",
+    };
+    const h = harness({ env: drive });
+    expect((await runJob("daily", h.deps)).ok).toBe(true);
+    for (const call of h.calls.slice(5)) {
+      expect(call.args).toEqual(expect.arrayContaining(["--repo", "rclone:cafeosdrive:cafeos-backups"]));
+      expect(call.env).toMatchObject({ RCLONE_CONFIG_CAFEOSDRIVE_TYPE: "drive", RCLONE_CONFIG_CAFEOSDRIVE_USE_TRASH: "false" });
+    }
+  });
+
   it("runs the later steps when an earlier one fails, and reports the failure", async () => {
     const h = harness({ fail: ["privacy:retention"], env: offsite });
     const result = await runJob("daily", h.deps);
