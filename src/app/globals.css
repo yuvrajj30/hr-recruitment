@@ -84,6 +84,39 @@
   color: var(--fg);
 }
 
+/*
+  The sign-in page's shop sign: the badge switched on at night. The print behind it stays clear of the badge, is
+  brightest next to it and fades towards the edges. It comes on once when the page opens. --sign is the badge's height.
+*/
+.lit-sign {
+  --sign: 10rem;
+  background: var(--brand-green);
+}
+@media (min-width: 64rem) {
+  .lit-sign {
+    --sign: min(52vh, 27rem);
+  }
+}
+.lit-sign-print {
+  color: #17503a;
+  mask-image: radial-gradient(
+    circle,
+    transparent calc(var(--sign) * 0.6),
+    #000 calc(var(--sign) * 0.9),
+    rgb(0 0 0 / 0.35) calc(var(--sign) * 1.7)
+  );
+  animation: sign-on 1.1s ease-out both;
+}
+.lit-sign-badge {
+  height: var(--sign);
+  filter: drop-shadow(0 0 2px rgb(255 236 206 / 0.5)) drop-shadow(0 0 22px rgb(255 222 170 / 0.22));
+}
+@keyframes sign-on {
+  from {
+    opacity: 0;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);

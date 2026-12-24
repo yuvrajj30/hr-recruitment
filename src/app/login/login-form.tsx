@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye, EyeOff } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useId, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -13,6 +14,9 @@ import {
   SESSION_ENDED_MESSAGE,
 } from "@/lib/auth/login-messages";
 import { cn } from "@/lib/ui/cn";
+
+// Larger than the fields inside the app, and plain when the browser fills them in.
+const FIELD = "h-12! rounded-lg! px-4! text-base! autofill:shadow-[inset_0_0_0_100px_var(--surface)] autofill:[-webkit-text-fill-color:var(--fg)]";
 
 export function LoginForm() {
   const params = useSearchParams();
@@ -62,11 +66,11 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-[10px] border border-border bg-surface p-6 shadow-sm">
+    <form onSubmit={onSubmit} noValidate className="space-y-5">
       {endedNotice && !error && <Alert tone="info">{SESSION_ENDED_MESSAGE}</Alert>}
 
       <div className="space-y-1.5">
-        <Label htmlFor={emailId}>Email address</Label>
+        <Label htmlFor={emailId} className="text-sm!">Email address</Label>
         <Input
           id={emailId}
           name="email"
@@ -82,11 +86,12 @@ export function LoginForm() {
           disabled={busy}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? messageId : undefined}
+          className={FIELD}
         />
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={passwordId}>Password</Label>
+        <Label htmlFor={passwordId} className="text-sm!">Password</Label>
         <div className="relative">
           <Input
             id={passwordId}
@@ -100,15 +105,16 @@ export function LoginForm() {
             disabled={busy}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? messageId : undefined}
-            className="pr-16"
+            className={cn(FIELD, "pr-13!")}
           />
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
+            aria-label="Show password"
             aria-pressed={showPassword}
-            className={cn("absolute inset-y-1 right-1 rounded px-2.5 text-xs font-medium text-fg-muted hover:text-fg", focusRing)}
+            className={cn("absolute inset-y-1 right-1 grid w-10 place-items-center rounded-md text-fg-muted hover:text-fg", focusRing)}
           >
-            {showPassword ? "Hide" : "Show"}
+            {showPassword ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
           </button>
         </div>
       </div>
@@ -118,7 +124,7 @@ export function LoginForm() {
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
 
-      <Button type="submit" loading={busy} className="w-full">
+      <Button type="submit" loading={busy} className="h-12! w-full rounded-lg! text-base! font-semibold!">
         {busy ? "Signing in…" : "Sign in"}
       </Button>
     </form>
