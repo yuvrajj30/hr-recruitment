@@ -47,6 +47,8 @@ const EXPECTED_PENDING = [
   "20261209000500_exit_leave_lock",
   // Milestone 7, work package 6
   "20261217000000_apply_rate_rows_daily_delete",
+  // Milestone 7: forgot password
+  "20261224000000_password_reset",
 ];
 
 // The functions only the scheduled job's account (hr_maintenance) may run: before the release, and after it.
@@ -55,7 +57,7 @@ const JOB_FUNCTIONS_BEFORE = ["app_remove_due_candidates", "app_pending_file_rem
 const JOB_FUNCTIONS_AFTER = [...JOB_FUNCTIONS_BEFORE, "app_rform_housekeeping", "app_rform_keys_in_use"];
 
 // Tables this release creates: no account of the app may touch them directly.
-const NEW_TABLES = ["form_upload_stage", "form_link_rate_events"];
+const NEW_TABLES = ["form_upload_stage", "form_link_rate_events", "password_resets"];
 // Tables the app's account may read but never write: their functions write them.
 const READ_ONLY_TABLES = ["form_assignments", "form_submissions", "form_answers", "form_template_versions", "form_templates", "form_fields",
   "internal_form_assignments", "internal_form_submissions", "internal_form_revisions", "internal_form_files", "internal_form_events",

@@ -8,13 +8,14 @@ import { sanitizeRedirectPath } from "./redirect";
 
 export type GateDecision = { kind: "allow" } | { kind: "redirect"; location: string };
 
-const PUBLIC_PATHS = new Set(["/login"]);
+const PUBLIC_PATHS = new Set(["/login", "/forgot-password"]);
 // The public careers pages: job listings and application forms that candidates use without an account.
 // "/careers" must be the whole first folder, so a future page such as /careers-admin is still protected.
 // Invitation links (/invite/<token>) are opened by people who do not have an account yet, and screening form links
 // (/f/<token>, Form Builder step 4) by candidates. "/f" must be the whole first folder, so /forms stays protected.
+// "Forgot password" links (/reset-password/<token>) are opened by people who cannot sign in.
 const isPublicPath = (path: string) =>
-  PUBLIC_PATHS.has(path) || path === "/careers" || path.startsWith("/careers/") || path.startsWith("/invite/") || path.startsWith("/f/");
+  PUBLIC_PATHS.has(path) || path === "/careers" || path.startsWith("/careers/") || path.startsWith("/invite/") || path.startsWith("/f/") || path.startsWith("/reset-password/");
 
 export function decideGate(input: { pathname: string; search: string; hasSessionCookie: boolean }): GateDecision {
   const path = input.pathname.length > 1 ? input.pathname.replace(/\/+$/, "") : input.pathname;

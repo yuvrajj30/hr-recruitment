@@ -25,6 +25,8 @@ const DEFINER_FUNCTIONS: Record<string, boolean> = {
   // called by the application
   app_public_organization: true, app_find_or_create_candidate_profile: true, app_submit_public_application: true,
   app_sign_in: true, app_my_password_matches: true, app_change_my_password: true, app_invitation_lookup: true, app_accept_invitation: true,
+  // Forgot password (20261224000000_password_reset).
+  app_password_reset_request: true, app_password_reset_lookup: true, app_password_reset_complete: true,
   app_remove_candidate: true,
   // invitation hardening (20261206010000_invitation_sign_in_to_join): a signed-in person accepts as themselves; the daily link limit
   app_accept_invitation_as_me: true, guard_invitation_daily_limit: false,

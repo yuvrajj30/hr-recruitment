@@ -427,6 +427,7 @@ model User {
   correctionsDecided        AttendanceCorrectionRequest[] @relation("CorrectionDecidedBy")
   ownedOrganizations        Organization[]                @relation("OrganizationOwner")
   sessions                  Session[]
+  passwordResets            PasswordReset[]
   jobsCreated               JobOpening[]                  @relation("JobCreatedBy")
   assignedApplications      Application[]                 @relation("ApplicationRecruiter")
   applicationsCreated       Application[]                 @relation("ApplicationCreatedBy")
@@ -558,6 +559,26 @@ model OrganizationMemberRole {
 }
 
 // Server-side staff sessions. Only a hash of the session token is stored.
+// "Forgot password" links (migration 20261224000000_password_reset). Only the link's SHA-256 fingerprint is kept. The app's
+// account has no access: three database functions make, check and use the links, and remove rows after a day.
+model PasswordReset {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String             @map("user_id") @db.Uuid
+  tokenHash   String             @unique @map("token_hash")
+  delivery    InvitationDelivery
+  requestedIp String?            @map("requested_ip")
+  createdAt   DateTime           @map("created_at") @db.Timestamptz(6)
+  expiresAt   DateTime           @map("expires_at") @db.Timestamptz(6)
+  usedAt      DateTime?          @map("used_at") @db.Timestamptz(6)
+  closedAt    DateTime?          @map("closed_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([requestedIp, createdAt])
+  @@map("password_resets")
+}
+
 model Session {
   id                   String    @id @default(uuid(7)) @db.Uuid
   userId               String    @map("user_id") @db.Uuid
