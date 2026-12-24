@@ -29,6 +29,25 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
+// The logo's beans as a repeating print, like the cafe's wrapping paper. Fills its parent; the colour comes from the text
+// colour, the gaps from the logo's green. Decorative.
+export function BeanPrint({ className }: { className?: string }) {
+  const id = useId();
+  return (
+    <svg aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", className)}>
+      <pattern id={id} width="112" height="112" patternUnits="userSpaceOnUse">
+        <g transform="translate(28 28) rotate(-14) scale(0.72) translate(-82 -125.5)">
+          <Beans gap="var(--brand-green)" />
+        </g>
+        <g transform="translate(84 84) rotate(16) scale(0.72) translate(-82 -125.5)">
+          <Beans gap="var(--brand-green)" />
+        </g>
+      </pattern>
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
+    </svg>
+  );
+}
+
 // The whole badge with its lettering, for the sign-in page and other places with room.
 // The edge (--brand-edge) is the logo's own green on light backgrounds and lights up on dark ones, like the shop sign.
 export function LogoBadge({ className }: { className?: string }) {
