@@ -4,6 +4,7 @@
 export const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and try again.";
 export const GENERIC_ERROR_MESSAGE = "Something went wrong on our side. Please try again in a moment.";
 export const SESSION_ENDED_MESSAGE = "Your session has ended. Please sign in again.";
+export const PASSWORD_RESET_MESSAGE = "Your password has been changed and you were signed out everywhere. Sign in with the new password.";
 
 export type LoginOutcome = { kind: "success"; redirectTo: string } | { kind: "error"; message: string };
 

@@ -1,8 +1,10 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useId, useState } from "react";
+import { AUTH_BUTTON, AUTH_FIELD as FIELD, authLink } from "@/components/brand/auth-layout";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { focusRing } from "@/components/ui/focus";
@@ -11,17 +13,16 @@ import {
   checkLoginInput,
   interpretLoginResponse,
   NETWORK_ERROR_MESSAGE,
+  PASSWORD_RESET_MESSAGE,
   SESSION_ENDED_MESSAGE,
 } from "@/lib/auth/login-messages";
 import { cn } from "@/lib/ui/cn";
 
-// Larger than the fields inside the app, and plain when the browser fills them in.
-const FIELD = "h-12! rounded-lg! px-4! text-base! autofill:shadow-[inset_0_0_0_100px_var(--surface)] autofill:[-webkit-text-fill-color:var(--fg)]";
-
 export function LoginForm() {
   const params = useSearchParams();
   const next = params.get("next") ?? undefined; // the server cleans this again; it is only a hint
-  const endedNotice = params.get("reason") === "expired";
+  const reason = params.get("reason");
+  const notice = reason === "expired" ? SESSION_ENDED_MESSAGE : reason === "password_reset" ? PASSWORD_RESET_MESSAGE : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,7 +68,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
-      {endedNotice && !error && <Alert tone="info">{SESSION_ENDED_MESSAGE}</Alert>}
+      {notice && !error && <Alert tone={reason === "password_reset" ? "success" : "info"}>{notice}</Alert>}
 
       <div className="space-y-1.5">
         <Label htmlFor={emailId} className="text-sm!">Email address</Label>
@@ -91,7 +92,10 @@ export function LoginForm() {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={passwordId} className="text-sm!">Password</Label>
+        <div className="flex items-baseline justify-between gap-3">
+          <Label htmlFor={passwordId} className="text-sm!">Password</Label>
+          <Link href="/forgot-password" className={authLink("text-sm")}>Forgot password?</Link>
+        </div>
         <div className="relative">
           <Input
             id={passwordId}
@@ -124,7 +128,7 @@ export function LoginForm() {
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
 
-      <Button type="submit" loading={busy} className="h-12! w-full rounded-lg! text-base! font-semibold!">
+      <Button type="submit" loading={busy} className={AUTH_BUTTON}>
         {busy ? "Signing in…" : "Sign in"}
       </Button>
     </form>
